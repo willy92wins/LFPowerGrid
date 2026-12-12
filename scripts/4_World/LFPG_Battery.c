@@ -70,6 +70,11 @@ class LFPG_BatteryBase : LFPG_WireOwnerBase
     protected int   m_StoredEnergyX10  = 0;
     protected int   m_ChargeRateX10    = 0;
 
+    #ifndef SERVER
+    // Client-only: paint every selection on first sync, even for an empty battery.
+    protected int m_LastLitCount = -1;
+    #endif
+
     // ---- Battery state (persisted, not SyncVars) ----
 	// Authoritative float; the X10 SyncVar is only a client display snapshot.
 	protected float m_StoredEnergy = 0.0;
@@ -690,6 +695,9 @@ class LFPG_BatteryMedium : LFPG_BatteryBase
             numLit = LFPG_BAT_MED_LED_COUNT;
         }
 
+        if (numLit == m_LastLitCount)
+            return;
+
         int i = 0;
         for (i = 0; i < LFPG_BAT_MED_LED_COUNT; i = i + 1)
         {
@@ -702,6 +710,7 @@ class LFPG_BatteryMedium : LFPG_BatteryBase
                 SetObjectMaterial(i, LFPG_BAT_MED_LED_OFF);
             }
         }
+        m_LastLitCount = numLit;
         #endif
     }
 };
@@ -792,6 +801,9 @@ class LFPG_BatteryLarge : LFPG_BatteryBase
             numLit = LFPG_BAT_LRG_LED_COUNT;
         }
 
+        if (numLit == m_LastLitCount)
+            return;
+
         int i = 0;
         for (i = 0; i < LFPG_BAT_LRG_LED_COUNT; i = i + 1)
         {
@@ -804,6 +816,7 @@ class LFPG_BatteryLarge : LFPG_BatteryBase
                 SetObjectMaterial(i, LFPG_BAT_LRG_LED_OFF);
             }
         }
+        m_LastLitCount = numLit;
         #endif
     }
 };
