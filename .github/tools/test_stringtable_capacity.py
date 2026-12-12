@@ -47,8 +47,16 @@ HEADER = (
 
 def read_table(handle):
     """Check record shape and unique keys without altering translation cells."""
-    reader = csv.reader(handle)
-    header = next(reader, None)
+    reader = csv.reader(handle, strict=True)
+
+    def next_record():
+        line = reader.line_num + 1
+        try:
+            return line, next(reader, None)
+        except csv.Error as exc:
+            raise ValueError(f"line {line}: invalid CSV: {exc}") from exc
+
+    _, header = next_record()
     if header is None:
         raise ValueError("missing stringtable header")
     if tuple(header) != HEADER:
@@ -57,8 +65,7 @@ def read_table(handle):
     records = []
     first_lines = {}
     while True:
-        line = reader.line_num + 1
-        row = next(reader, None)
+        line, row = next_record()
         if row is None:
             break
         if not row:
@@ -88,6 +95,21 @@ class ReadTableTests(unittest.TestCase):
         for text, message in (("", "missing stringtable header"), ("Language,english\n", "expected header")):
             with self.subTest(text=text), self.assertRaisesRegex(ValueError, message):
                 read_table(io.StringIO(text))
+
+    def test_invalid_quoted_record_is_rejected(self):
+        for body, line in (
+            ('KEY,"a"x,b,c,d,e,f,g\n', 2),
+            ('FIRST,"one\ntwo",b,c,d,e,f,g\nSECOND,"unterminated\n', 4),
+        ):
+            with self.subTest(line=line), self.assertRaisesRegex(
+                ValueError, f"line {line}: invalid CSV"
+            ):
+                self.read_rows(body)
+
+    def test_invalid_quoted_header_is_rejected(self):
+        header = '"Language"x,' + ",".join(HEADER[1:]) + "\n"
+        with self.assertRaisesRegex(ValueError, "line 1: invalid CSV"):
+            read_table(io.StringIO(header, newline=""))
 
     def test_short_and_long_records(self):
         for row, width in (("KEY,a,b,c", 4), ("KEY,a,b,c,d,e,f,g,h", 9)):
