@@ -14,6 +14,8 @@
 
 ## Server settings
 
+Setting up a DayZ server? Follow the [server installation guide](https://powergrid.info/docs/installation/) to load Dabs Framework and register the mod's economy types.
+
 This repository contains the mod source, not a ready-to-load PBO. [`config.cpp`](config.cpp) lists the required addons, including `DF_Scripts`, and [`include.lst`](include.lst) lists the file types copied by AddonBuilder.
 
 On first load, the mod creates its [settings file](scripts/3_Game/LFPG_Settings.c) at `$profile:LF_PowerGrid\LF_PowerGrid.json`.
