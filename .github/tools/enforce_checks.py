@@ -194,12 +194,17 @@ def preproc_balance(code):
                         contra.append((lineno, "#ifndef %s inside #ifdef %s at line %d"
                                        % (sym, sym, entry[2])))
                         break
-            stack.append([kind, sym, lineno, False])
+            stack.append([kind, sym, lineno, False, False])
         elif kind in ("else", "elif"):
             if not stack:
                 errors.append((lineno, "#%s with no open #if*" % kind))
             else:
-                stack[-1][3] = True
+                frame = stack[-1]
+                if frame[4]:
+                    errors.append((lineno, "#%s after #else in the same conditional block" % kind))
+                if kind == "else":
+                    frame[4] = True
+                frame[3] = True
         elif kind == "endif":
             if not stack:
                 errors.append((lineno, "#endif with no open #if*"))

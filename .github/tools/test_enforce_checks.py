@@ -133,6 +133,34 @@ class DetectsDefects(unittest.TestCase):
                     b'        string s = t.Replace("a", "b").Replace("c", "d");\n'
                     b"    }\n};\n"})
 
+    def test_lfpg_preproc_balance_double_else_fires(self):
+        code = (
+            b"#if X\n"
+            b"a\n"
+            b"#else\n"
+            b"#else\n"
+            b"#endif\n"
+        )
+        rc, out = run_on({"a.c": code})
+        self.assertEqual(rc, 1, out)
+        self.assertIn("PREPROC-BALANCE", out)
+        self.assertIn("a.c:4", out)
+        self.assertIn("#else after #else", out)
+
+    def test_lfpg_preproc_balance_elif_after_else_fires(self):
+        code = (
+            b"#if X\n"
+            b"a\n"
+            b"#else\n"
+            b"#elif Y\n"
+            b"#endif\n"
+        )
+        rc, out = run_on({"a.c": code})
+        self.assertEqual(rc, 1, out)
+        self.assertIn("PREPROC-BALANCE", out)
+        self.assertIn("a.c:4", out)
+        self.assertIn("#elif after #else", out)
+
 
 class StaysQuiet(unittest.TestCase):
     def assert_clean(self, files):
@@ -184,6 +212,24 @@ class StaysQuiet(unittest.TestCase):
         self.assert_clean({"config.cpp": b"class CfgVehicles\n{\n"
                                          b"    class A { class Health {}; };\n"
                                          b"    class B { class Health {}; };\n};\n"})
+
+    def test_lfpg_preproc_balance_elif_chain_and_nested_else_ok(self):
+        code = (
+            b"#if X\n"
+            b"a\n"
+            b"#elif Y\n"
+            b"#elif Z\n"
+            b"#else\n"
+            b"#if Z\n"
+            b"b\n"
+            b"#else\n"
+            b"c\n"
+            b"#endif\n"
+            b"#endif\n"
+        )
+        rc, out = run_on({"a.c": code})
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("PREPROC-BALANCE", out)
 
 
 if __name__ == "__main__":
