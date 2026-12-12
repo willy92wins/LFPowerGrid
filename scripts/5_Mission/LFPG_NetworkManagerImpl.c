@@ -1600,10 +1600,26 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected void LFPG_LoadBroadcastPlayers()
     {
         m_ReusableBroadcastPlayers.Clear();
-        if (m_ActiveBroadcastBatchPlayers)
-            m_ReusableBroadcastPlayers.Copy(m_ActiveBroadcastBatchPlayers);
-        else
-            g_Game.GetPlayers(m_ReusableBroadcastPlayers);
+		// Deferred replay is synchronous and only the player finishing FullSync
+		// can receive it. Snapshot membership lazily, even for an empty result.
+		if (m_FullSyncReplayActive && !m_ActiveBroadcastBatchPlayers)
+		{
+			m_ReusableBroadcastBatchPlayers.Clear();
+			if (m_FullSyncPlayer)
+			{
+				g_Game.GetPlayers(m_ReusableBroadcastPlayers);
+				if (m_ReusableBroadcastPlayers.Find(m_FullSyncPlayer) >= 0)
+					m_ReusableBroadcastBatchPlayers.Insert(m_FullSyncPlayer);
+				m_ReusableBroadcastPlayers.Clear();
+			}
+			m_ActiveBroadcastBatchPlayers = m_ReusableBroadcastBatchPlayers;
+		}
+		if (m_ActiveBroadcastBatchPlayers)
+		{
+			m_ReusableBroadcastPlayers.Copy(m_ActiveBroadcastBatchPlayers);
+			return;
+		}
+		g_Game.GetPlayers(m_ReusableBroadcastPlayers);
     }
 	protected bool SelectWireBroadcastRecipients(vector ownerPosition)
 	{
@@ -2107,9 +2123,15 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected void LFPG_StartNextFullSync()
     {
 		m_FullSyncInProgress = false;
+		bool ownsReplayBatch = !m_ActiveBroadcastBatchPlayers;
 		m_FullSyncReplayActive = true;
         FlushDeferredBroadcasts();
 		m_FullSyncReplayActive = false;
+		if (ownsReplayBatch && m_ActiveBroadcastBatchPlayers)
+		{
+			m_ActiveBroadcastBatchPlayers = null;
+			m_ReusableBroadcastBatchPlayers.Clear();
+		}
 		m_FullSyncPlayer = null;
         while (m_FullSyncPendingPlayers.Count() > 0 && !m_FullSyncPlayer)
         {
