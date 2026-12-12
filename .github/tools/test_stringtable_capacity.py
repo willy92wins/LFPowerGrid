@@ -1,6 +1,7 @@
 """Stringtable capacity and Laser/Memory Cell description rows."""
 from pathlib import Path
 import csv
+import io
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,20 +39,86 @@ MEMORY = {
 BANNED = ("20 u/s", "20 E/s", "20 ед/с")
 
 
+HEADER = (
+    "Language", "original", "english", "spanish", "german",
+    "russian", "chinesesimp", "portuguese",
+)
+
+
+def read_table(handle):
+    """Check record shape and unique keys without altering translation cells."""
+    reader = csv.reader(handle)
+    header = next(reader, None)
+    if header is None:
+        raise ValueError("missing stringtable header")
+    if tuple(header) != HEADER:
+        raise ValueError(f"line 1: expected header {HEADER!r}, got {header!r}")
+
+    records = []
+    first_lines = {}
+    while True:
+        line = reader.line_num + 1
+        row = next(reader, None)
+        if row is None:
+            break
+        if not row:
+            continue
+        if len(row) != len(HEADER):
+            raise ValueError(f"line {line}: expected {len(HEADER)} fields, got {len(row)}")
+        key = row[0]
+        if not key.strip():
+            raise ValueError(f"line {line}: empty Language key")
+        if key in first_lines:
+            raise ValueError(f"line {line}: duplicate Language key {key!r} (first at line {first_lines[key]})")
+        first_lines[key] = line
+        records.append(dict(zip(HEADER, row)))
+    return records
+
+
 def rows():
     with TABLE.open(encoding="utf-8", newline="") as handle:
-        return list(csv.DictReader(handle))
+        return read_table(handle)
+
+
+class ReadTableTests(unittest.TestCase):
+    def read_rows(self, body):
+        return read_table(io.StringIO(",".join(HEADER) + "\n" + body, newline=""))
+
+    def test_bad_header(self):
+        for text, message in (("", "missing stringtable header"), ("Language,english\n", "expected header")):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, message):
+                read_table(io.StringIO(text))
+
+    def test_short_and_long_records(self):
+        for row, width in (("KEY,a,b,c", 4), ("KEY,a,b,c,d,e,f,g,h", 9)):
+            with self.subTest(width=width), self.assertRaisesRegex(ValueError, f"line 2: expected 8 fields, got {width}"):
+                self.read_rows(row + "\n")
+
+    def test_duplicate_key(self):
+        with self.assertRaisesRegex(ValueError, "line 4: duplicate Language key 'KEY' .*first at line 2"):
+            self.read_rows('KEY,"two\nlines",b,c,d,e,f,g\nKEY,h,i,j,k,l,m,n\n')
+
+    def test_empty_key(self):
+        with self.assertRaisesRegex(ValueError, "line 2: empty Language key"):
+            self.read_rows(",a,b,c,d,e,f,g\n")
+
+    def test_blank_records_and_explicit_empty_translation(self):
+        data = self.read_rows("\nKEY,a,,,,,,\n\n")
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]["Language"], "KEY")
+        self.assertEqual(data[0]["portuguese"], "")
+
+    def test_quoted_commas_and_newlines_are_preserved(self):
+        data = self.read_rows('KEY,"a, b","one\ntwo",c,d,e,f,g\n')
+        self.assertEqual(data[0]["original"], "a, b")
+        self.assertEqual(data[0]["english"], "one\ntwo")
 
 
 class StringtableCapacity(unittest.TestCase):
     def test_s4_rows(self):
         data = rows()
         by_key = {row["Language"]: row for row in data}
-        width = len(data[0].keys())
-        for row in data:
-            self.assertEqual(len(row.keys()), width)
-        self.assertEqual(width, 8)
-        text_cols = [c for c in data[0].keys() if c != "Language"]
+        text_cols = HEADER[1:]
         for key in KEYS:
             self.assertIn(key, by_key)
             row = by_key[key]
