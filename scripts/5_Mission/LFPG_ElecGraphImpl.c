@@ -1863,9 +1863,22 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
                     return true;
                 return false;
             }
+
+			// A missing endpoint adds exactly one node. An existing endpoint
+			// with no component ID may already be connected: keep the BFS.
+			if (!hasA || !hasB)
+			{
+				int existingComponent = compA;
+				if (!hasA)
+					existingComponent = compB;
+
+				int existingSize = 0;
+				if (existingComponent >= 0 && m_ComponentSizes.Find(existingComponent, existingSize) && existingSize > 0)
+					return existingSize >= limit;
+			}
         }
 
-        // Fallback: BFS count (handles dirty components or new nodes)
+        // Fallback: dirty components or no usable cached size
         int bfsSizeA = 1;
         if (hasA && nodeA)
         {
