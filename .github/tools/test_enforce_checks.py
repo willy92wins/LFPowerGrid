@@ -244,6 +244,14 @@ class DetectsDefects(unittest.TestCase):
         })
 
 
+    def test_literal_elif_preserves_opaque_legacy_duplicate_key(self):
+        def guarded(outer):
+            return (f"#ifdef SERVER\n#elif defined({outer})\n"
+                    "#ifdef PLATFORM\n#elif defined(ENV) && defined(ENV2)\n"
+                    "class AuditElif {};\n#endif\n#endif\n").encode()
+        self.assert_fires("DUP_CLASS", {"a.c": guarded("CLIENT"), "b.c": guarded("TOOLS")})
+
+
 class StaysQuiet(unittest.TestCase):
     def assert_clean(self, files):
         rc, out = run_on(files)
@@ -350,6 +358,14 @@ class StaysQuiet(unittest.TestCase):
             "a.c": b"class AuditElif {};\n",
             "b.c": b"#define CLIENT\n#ifdef SERVER\n#elif defined(CLIENT)\n"
                    b"class AuditElif {};\n#endif\n",
+        })
+
+
+    def test_nested_literal_elif_contradiction_does_not_duplicate(self):
+        self.assert_clean({
+            "a.c": b"class AuditElif {};\n",
+            "b.c": b"#ifdef SERVER\n#elif defined(CLIENT)\n#ifdef SERVER\n"
+                   b"class AuditElif {};\n#endif\n#endif\n",
         })
 
 
