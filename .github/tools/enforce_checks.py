@@ -115,17 +115,19 @@ def _is_literal_path(path):
     return True
 
 
-def conditions_compatible(path_a, path_b):
+def conditions_compatible(branch_a, branch_b):
     """True when both preprocessor conditions can hold at the same time.
 
-    A symbol that is defined in one path and undefined in the other makes
-    the pair exclusive. #elif and other non-literal markers keep the old
-    exact-path comparison (they are not modelled as SAT literals).
+    A symbol defined on one side and undefined on the other makes the pair
+    exclusive. If either path contains an opaque arm, use the unexpanded
+    legacy keys for the old exact-path comparison.
     """
+    path_a, legacy_a = branch_a
+    path_b, legacy_b = branch_b
     if _IMPOSSIBLE_ARM in path_a or _IMPOSSIBLE_ARM in path_b:
         return False
     if not _is_literal_path(path_a) or not _is_literal_path(path_b):
-        return path_a == path_b
+        return legacy_a == legacy_b
     polar_a = {}
     polar_b = {}
     for sym, defined in path_a:
@@ -201,6 +203,8 @@ def branch_at_line(code):
                 known.pop()
 
         active = []
+        stable = set()
+        elif_terms = set()
         for legacy, frame in zip(path, known):
             if legacy is _OPAQUE_IF:
                 continue
@@ -209,11 +213,19 @@ def branch_at_line(code):
                 continue
             failed, current = frame
             literals = failed + ((current,) if current is not None else ())
-            if any(_negate(literal) in literals for literal in literals):
-                active.append(_IMPOSSIBLE_ARM)
-            else:
-                active.extend(literals)
-        out[lineno] = tuple(active)
+            active.extend(literals)
+            stable.update(literals)
+            if not _is_literal(legacy):
+                # A recognized arm whose legacy form is opaque is one that
+                # followed a modeled #elif, not a plain ifdef/else.
+                elif_terms.update(literals)
+        # Only contradictions involving new elif terms justify suppressing
+        # a declaration. Preserve preexisting treatment of other paths and
+        # do not infer constraints from redefined symbols or opaque frames.
+        if any(_negate(term) in stable for term in elif_terms):
+            active.append(_IMPOSSIBLE_ARM)
+        legacy_key = tuple(item for item in path if item is not _OPAQUE_IF)
+        out[lineno] = tuple(active), legacy_key
     return out
 
 
@@ -323,7 +335,7 @@ def main():
             branches = branch_at_line(code)
             for m in CLASS_DECL.finditer(code):
                 lineno = code.count("\n", 0, m.start()) + 1
-                path = branches.get(lineno, ())
+                path = branches.get(lineno, ((), ()))
                 key = (m.group(2), bool(m.group(1)))
                 site = "%s:%d" % (rel, lineno)
                 declarations.setdefault(key, []).append((path, site))
