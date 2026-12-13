@@ -174,6 +174,16 @@ class DetectsDefects(unittest.TestCase):
                     b'        string s = t.Replace("a", "b").Replace("c", "d");\n'
                     b"    }\n};\n"})
 
+    def test_chained_replace_with_inline_comment_separator(self):
+        for chain in (
+            b't.Replace/* first */("a", "b").Replace("c", "d")',
+            b't./* dot */Replace("a", "b").Replace/* second */("c", "d")',
+        ):
+            with self.subTest(chain=chain):
+                self.assert_fires(
+                    "CHAINED_REPLACE",
+                    {"a.c": b"class A { void f() { " + chain + b"; } }\n"})
+
     def test_lfpg_preproc_balance_double_else_fires(self):
         code = (
             b"#if X\n"
@@ -213,6 +223,12 @@ class StaysQuiet(unittest.TestCase):
 
     def test_clean_file(self):
         self.assert_clean({"a.c": CLEAN})
+
+    def test_separate_replace_calls_do_not_look_chained(self):
+        rc, out = run_on({"a.c": b'class A { void f() { t.Replace("a", "b"); '
+                                 b't.Replace/* comment */("c", "d"); } }\n'})
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("CHAINED_REPLACE", out)
 
     def test_url_in_string_does_not_break_brace_counting(self):
         """Regression: stripping // before string literals truncated any line

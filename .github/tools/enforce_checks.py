@@ -69,7 +69,7 @@ CLASS_DECL = re.compile(r"^\s*(modded\s+)?class\s+([A-Za-z0-9_]+)", re.M)
 PREPROC = re.compile(r"^\s*#\s*(if|ifdef|ifndef|else|elif|endif)\b\s*(\w*)", re.M)
 PREPROC_ANY = re.compile(r"^\s*#\s*(if|ifdef|ifndef|else|elif|endif|define|undef)\b\s*(\w*)")
 FILEHANDLE_NUM_INIT = re.compile(r"^\s*FileHandle\s+\w+\s*=\s*\d", re.M)
-CHAINED_REPLACE = re.compile(r"\.Replace\([^)]*\)\s*\.\s*Replace\(")
+CHAINED_REPLACE = re.compile(r"\.\s*Replace\s*\([^)]*\)\s*\.\s*Replace\s*\(")
 _OPAQUE_IF = object()
 
 
