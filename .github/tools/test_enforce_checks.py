@@ -61,6 +61,20 @@ class DetectsDefects(unittest.TestCase):
     def test_duplicate_class_same_branch(self):
         self.assert_fires("DUP_CLASS", {"a.c": CLEAN, "b.c": CLEAN})
 
+    def test_duplicate_class_reports_declaration_not_preceding_blank_lines(self):
+        rc, out = run_on({"a.c": b"// decl below\r\nclass Anchor {};\r\n\r\n"
+                                 b"/* another comment */\r\nclass Anchor {};\r\n"})
+        self.assertEqual(rc, 1, out)
+        self.assertIn("DUP_CLASS", out)
+        self.assertIn("a.c:2, a.c:5", out)
+
+    def test_duplicate_modded_class_reports_modded_keyword_on_multiline_declaration(self):
+        rc, out = run_on({"a.c": b"\n    modded\n    class Anchor {};\n"
+                                 b"\n    modded class\n        Anchor {};\n"})
+        self.assertEqual(rc, 1, out)
+        self.assertIn("DUP_CLASS", out)
+        self.assertIn("a.c:2, a.c:5", out)
+
     def test_duplicate_class_twice_in_one_file(self):
         self.assert_fires("DUP_CLASS", {"a.c": CLEAN + CLEAN})
 

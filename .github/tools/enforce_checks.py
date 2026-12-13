@@ -65,7 +65,7 @@ NONCODE_TOKEN = re.compile(
     r'|/\*(?s:.*?)\*/'
 )
 LINE_ENDING = re.compile(r"\r\n|\n")
-CLASS_DECL = re.compile(r"^\s*(modded\s+)?class\s+([A-Za-z0-9_]+)", re.M)
+CLASS_DECL = re.compile(r"^[^\S\n]*(modded\s+)?class\s+([A-Za-z0-9_]+)", re.M)
 PREPROC = re.compile(r"^\s*#\s*(if|ifdef|ifndef|else|elif|endif)\b\s*(\w*)", re.M)
 PREPROC_ANY = re.compile(r"^\s*#\s*(if|ifdef|ifndef|else|elif|endif|define|undef)\b\s*(\w*)")
 FILEHANDLE_NUM_INIT = re.compile(r"^\s*FileHandle\s+\w+\s*=\s*\d", re.M)
