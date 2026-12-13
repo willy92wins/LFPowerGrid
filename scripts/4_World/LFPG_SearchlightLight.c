@@ -73,6 +73,12 @@ class LFPG_SearchlightLightManager
         if (!player)
             return;
 
+        if (!LFPG_PERFDIAG_ENABLED && s_Cores.Count() == 0)
+        {
+            s_ShadowCore = null;
+            return;
+        }
+
         vector camPos = g_Game.GetCurrentCameraPosition();
         int screenW = 0;
         int screenH = 0;
@@ -102,6 +108,11 @@ class LFPG_SearchlightLightManager
             eligibleCount = eligibleCount + 1;
             vector ownerPos = candidate.LFPG_GetOwner().GetPosition();
             float distSq = vector.DistanceSq(camPos, ownerPos);
+            // Only the current shadow can stay in the hysteresis band.
+            // Diagnostics count all visible cores. The tier pass below still runs for all.
+            if (!LFPG_PERFDIAG_ENABLED && distSq > shadowEnterSq && (candidate != s_ShadowCore || distSq > shadowExitSq))
+                continue;
+
             vector screenPos = g_Game.GetScreenPos(ownerPos);
             bool visible = (screenPos[2] > 0.0 && screenW > 0 && screenH > 0 && screenPos[0] >= 0.0 && screenPos[0] <= screenW && screenPos[1] >= 0.0 && screenPos[1] <= screenH);
             if (visible)
