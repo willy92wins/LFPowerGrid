@@ -119,6 +119,32 @@ class DetectsDefects(unittest.TestCase):
                     b"class AuditSame {};\n#endif\n#endif\n",
              "b.c": b"#ifdef SERVER\nclass AuditSame {};\n#endif\n"})
 
+    def test_block_markers_inside_line_comments_do_not_hide_code(self):
+        rc, out = run_on({"a.c": b"class AuditSame {};\r\n"
+                                 b"// Block-looking opener /*\r\n"
+                                 b"class AuditSame {};\r\n"
+                                 b"// Block-looking closer */\r\n"})
+        self.assertEqual(rc, 1, out)
+        self.assertIn("DUP_CLASS", out)
+        self.assertIn("AuditSame", out)
+
+    def test_block_comment_between_class_keyword_and_name_keeps_boundary(self):
+        rc, out = run_on({"a.c": b"class/* inline */AuditSame {};\n"
+                                 b"class AuditSame {};\n"})
+        self.assertEqual(rc, 1, out)
+        self.assertIn("DUP_CLASS", out)
+        self.assertIn("a.c:1, a.c:2", out)
+
+    def test_strip_noncode_preserves_line_endings_and_quoted_markers(self):
+        # Check lexical line preservation separately from class attribution.
+        from enforce_checks import strip_noncode
+        raw = 'class A {}; // /*\r\n/* two\nlines */\r\n"//"\r\n'
+        result = strip_noncode(raw)
+        self.assertEqual(["\r\n", "\n", "\r\n", "\r\n"],
+                         ["\r\n" if line.endswith("\r\n") else "\n"
+                          for line in result.splitlines(keepends=True)])
+        self.assertEqual('""', result.splitlines()[-1].strip(), result)
+
     def test_orphan_endif(self):
         self.assert_fires("PREPROC-BALANCE",
                           {"a.c": b"#ifdef SERVER\n" + CLEAN + b"#endif\n#endif\n"})
