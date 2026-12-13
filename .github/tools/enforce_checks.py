@@ -11,6 +11,8 @@ Checks
                    quoted string on line 1, pointing at a quote that does not
                    exist, which sends debugging in the wrong direction.
   NUL_BYTES        NUL inside a text file: an interrupted or racing write.
+  UTF8             Invalid UTF-8 bytes in Enforce source; report the first
+                   invalid byte offset instead of analyzing replaced text.
   BALANCE          Unbalanced {} () [] after removing strings and comments.
                    Detects truncation, which is silent otherwise.
   DUP_CLASS        The same class declared twice under conditions that can
@@ -318,7 +320,12 @@ def main():
                 continue
             n_enforce += 1
 
-            code = strip_noncode(data.decode("utf-8", errors="replace"))
+            try:
+                decoded = data.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                rep.fail("UTF8", rel, "invalid UTF-8 at byte offset %d" % exc.start)
+                continue
+            code = strip_noncode(decoded)
 
             for opener, closer in (("{", "}"), ("(", ")"), ("[", "]")):
                 n_open, n_close = code.count(opener), code.count(closer)
