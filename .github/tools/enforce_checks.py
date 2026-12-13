@@ -42,10 +42,8 @@ script: the same class name legitimately recurs there (one AnimationSources per
 vehicle class), and a config class and a script class of the same name are
 different namespaces.
 
-Ported from LFCOM_dev/tools/enforce-checks.ps1, with one correction: string
-literals must be removed BEFORE line comments. Stripping // first truncates any
-line holding a URL ("https://...") at the scheme separator, taking the closing
-quote with it and corrupting every count that follows.
+Ported from LFCOM_dev/tools/enforce-checks.ps1. Scan comments and strings
+in source order so markers inside either token are not read as code.
 
 Usage: python enforce_checks.py [--root DIR] [--strict]
 Exit: 0 clean, 1 failures, 2 bad invocation. --strict also fails on warnings.
@@ -61,14 +59,17 @@ TEXT_EXT = ENFORCE_EXT | {".cpp", ".layout", ".rvmat", ".csv", ".txt", ".xml", "
 
 BOM = b"\xef\xbb\xbf"
 
-STRING_LITERAL = re.compile(r'"(?:[^"\\\n]|\\.)*"')
-BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
-LINE_COMMENT = re.compile(r"//.*$", re.M)
+NONCODE_TOKEN = re.compile(
+    r'"(?:[^"\\\n]|\\.)*"'
+    r'|//[^\r\n]*'
+    r'|/\*(?s:.*?)\*/'
+)
+LINE_ENDING = re.compile(r"\r\n|\n")
 CLASS_DECL = re.compile(r"^\s*(modded\s+)?class\s+([A-Za-z0-9_]+)", re.M)
 PREPROC = re.compile(r"^\s*#\s*(if|ifdef|ifndef|else|elif|endif)\b\s*(\w*)", re.M)
 PREPROC_ANY = re.compile(r"^\s*#\s*(if|ifdef|ifndef|else|elif|endif|define|undef)\b\s*(\w*)")
 FILEHANDLE_NUM_INIT = re.compile(r"^\s*FileHandle\s+\w+\s*=\s*\d", re.M)
-CHAINED_REPLACE = re.compile(r"\.Replace\([^)]*\)\s*\.\s*Replace\(")
+CHAINED_REPLACE = re.compile(r"\.\s*Replace\s*\([^)]*\)\s*\.\s*Replace\s*\(")
 _OPAQUE_IF = object()
 
 
@@ -87,14 +88,17 @@ class Report:
 
 
 def strip_noncode(raw):
-    """Blank out string literals, then comments. Order matters: see module docstring.
+    """Mask non-code tokens in source order without losing line endings."""
+    def mask(match):
+        token = match.group()
+        if token.startswith('"'):
+            return '""'
+        if token.startswith("//"):
+            return ""
+        # A block comment is a separator, even when it has no newlines.
+        return " " + "".join(LINE_ENDING.findall(token))
 
-    Newlines are preserved so reported line numbers stay meaningful.
-    """
-    code = STRING_LITERAL.sub('""', raw)
-    code = BLOCK_COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), code)
-    code = LINE_COMMENT.sub("", code)
-    return code
+    return NONCODE_TOKEN.sub(mask, raw)
 
 
 def _is_literal(item):
