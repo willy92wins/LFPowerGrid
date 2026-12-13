@@ -52,6 +52,26 @@ class DetectsDefects(unittest.TestCase):
     def test_nul_bytes(self):
         self.assert_fires("NUL_BYTES", {"a.c": CLEAN + b"\x00\x00"})
 
+    def test_malformed_enforce_utf8_reports_file_and_byte_offset(self):
+        rc, out = run_on({"damaged.c": b"// \x80\n" + CLEAN})
+        self.assertEqual(rc, 1, out)
+        self.assertRegex(out, r"UTF8\s+\| damaged\.c \| invalid UTF-8 at byte offset 3")
+        self.assertNotIn("\ufffd", out)
+
+    def test_bad_encoding_does_not_skip_other_files_or_byte_checks(self):
+        bad = b"\xef\xbb\xbf// \x80\x00\n" + CLEAN
+        rc, out = run_on({"a.c": bad, "b.c": b"class Other {\n"})
+        self.assertEqual(rc, 1, out)
+        for kind, filename in (("BOM", "a.c"), ("NUL_BYTES", "a.c"),
+                               ("UTF8", "a.c"), ("BALANCE", "b.c")):
+            self.assertIn(f"{kind:<16} | {filename} |", out)
+
+    def test_valid_utf8_and_non_enforce_input_behavior_remains(self):
+        rc, out = run_on({"a.c": "// energía 日本語\n".encode("utf-8") + CLEAN,
+                          "config.cpp": b"// legacy text \x80\n"})
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("UTF8", out)
+
     def test_unbalanced_braces(self):
         self.assert_fires("BALANCE", {"a.c": b"class A\n{\n    void f()\n    {\n};\n"})
 
