@@ -65,10 +65,11 @@ STRING_LITERAL = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 LINE_COMMENT = re.compile(r"//.*$", re.M)
 CLASS_DECL = re.compile(r"^\s*(modded\s+)?class\s+([A-Za-z0-9_]+)", re.M)
-PREPROC = re.compile(r"^\s*#\s*(ifdef|ifndef|else|elif|endif)\b\s*(\w*)", re.M)
+PREPROC = re.compile(r"^\s*#\s*(if|ifdef|ifndef|else|elif|endif)\b\s*(\w*)", re.M)
 PREPROC_ANY = re.compile(r"^\s*#\s*(if|ifdef|ifndef|else|elif|endif|define|undef)\b\s*(\w*)")
 FILEHANDLE_NUM_INIT = re.compile(r"^\s*FileHandle\s+\w+\s*=\s*\d", re.M)
 CHAINED_REPLACE = re.compile(r"\.Replace\([^)]*\)\s*\.\s*Replace\(")
+_OPAQUE_IF = object()
 
 
 class Report:
@@ -141,6 +142,8 @@ def branch_at_line(code):
     #endif pops. No per-block counter: two #ifdef SERVER blocks share the
     same condition. #elif (and #else after a non-literal) keep the historical
     unique-suffix mutation so complex branches stay exclusive by identity.
+    Bare #if frames balance nesting but contribute no condition: their
+    expressions are not evaluated and their branches cannot flip a parent.
     """
     path = []
     out = {}
@@ -148,21 +151,23 @@ def branch_at_line(code):
         m = PREPROC.match(line)
         if m:
             kind, sym = m.group(1), m.group(2)
-            if kind == "ifdef":
+            if kind == "if":
+                path.append(_OPAQUE_IF)
+            elif kind == "ifdef":
                 path.append((sym, True))
             elif kind == "ifndef":
                 path.append((sym, False))
-            elif kind == "else" and path:
+            elif kind == "else" and path and path[-1] is not _OPAQUE_IF:
                 last = path[-1]
                 if _is_literal(last):
                     path[-1] = (last[0], not last[1])
                 else:
                     path[-1] = str(last) + "|else"
-            elif kind == "elif" and path:
+            elif kind == "elif" and path and path[-1] is not _OPAQUE_IF:
                 path[-1] = str(path[-1]) + "|elif"
             elif kind == "endif" and path:
                 path.pop()
-        out[lineno] = tuple(path)
+        out[lineno] = tuple(frame for frame in path if frame is not _OPAQUE_IF)
     return out
 
 

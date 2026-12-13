@@ -104,6 +104,21 @@ class DetectsDefects(unittest.TestCase):
                     b"#endif\n"
                     b"#endif\n"})
 
+    def test_bare_if_does_not_consume_enclosing_server_branch(self):
+        rc, out = run_on({"a.c": b"#ifdef SERVER\n"
+                                 b"#if 1\nclass Other {};\n#endif\n"
+                                 b"class AuditSame {};\n"
+                                 b"#else\nclass AuditSame {};\n#endif\n"})
+        self.assertNotIn("DUP_CLASS", out)
+        self.assertEqual(rc, 0, out)
+
+    def test_bare_if_else_does_not_flip_enclosing_server_branch(self):
+        self.assert_fires(
+            "DUP_CLASS",
+            {"a.c": b"#ifdef SERVER\n#if 0\n#else\n"
+                    b"class AuditSame {};\n#endif\n#endif\n",
+             "b.c": b"#ifdef SERVER\nclass AuditSame {};\n#endif\n"})
+
     def test_orphan_endif(self):
         self.assert_fires("PREPROC-BALANCE",
                           {"a.c": b"#ifdef SERVER\n" + CLEAN + b"#endif\n#endif\n"})
