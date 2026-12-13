@@ -227,6 +227,23 @@ class DetectsDefects(unittest.TestCase):
         self.assertIn("#elif after #else", out)
 
 
+    def test_literal_elif_can_duplicate_an_unconditional_class(self):
+        rc, out = run_on({
+            "a.c": b"class AuditElif {};\n",
+            "b.c": b"#ifdef SERVER\n#elif defined(CLIENT)\nclass AuditElif {};\n#endif\n",
+        })
+        self.assertEqual(rc, 1, out)
+        self.assertIn("DUP_CLASS", out)
+        self.assertIn("a.c:1, b.c:3", out)
+
+    def test_later_literal_elif_can_duplicate_a_matching_guard(self):
+        self.assert_fires("DUP_CLASS", {
+            "a.c": b"#ifdef SERVER\n#elif defined(CLIENT)\n#elif defined(TOOLS)\n"
+                   b"class AuditElif {};\n#endif\n",
+            "b.c": b"#ifdef TOOLS\nclass AuditElif {};\n#endif\n",
+        })
+
+
 class StaysQuiet(unittest.TestCase):
     def assert_clean(self, files):
         rc, out = run_on(files)
@@ -301,6 +318,39 @@ class StaysQuiet(unittest.TestCase):
         rc, out = run_on({"a.c": code})
         self.assertEqual(rc, 0, out)
         self.assertNotIn("PREPROC-BALANCE", out)
+
+
+    def test_literal_elif_chain_siblings_remain_exclusive(self):
+        self.assert_clean({
+            "a.c": b"#ifdef SERVER\nclass AuditElif {};\n#elif defined(CLIENT)\n"
+                   b"class AuditElif {};\n#else\nclass AuditElif {};\n#endif\n",
+        })
+
+    def test_later_literal_elif_excludes_an_earlier_taken_term(self):
+        self.assert_clean({
+            "a.c": b"#ifdef SERVER\n#elif defined(CLIENT)\n#elif defined(TOOLS)\n"
+                   b"class AuditElif {};\n#endif\n",
+            "b.c": b"#ifdef CLIENT\nclass AuditElif {};\n#endif\n",
+        })
+
+    def test_same_frame_unreachable_elif_does_not_duplicate(self):
+        self.assert_clean({
+            "a.c": b"class AuditElif {};\n",
+            "b.c": b"#ifdef SERVER\n#elif defined(SERVER)\nclass AuditElif {};\n#endif\n",
+        })
+
+    def test_constant_false_elif_remains_opaque(self):
+        self.assert_clean({
+            "a.c": b"class AuditElif {};\n",
+            "b.c": b"#ifdef SERVER\n#elif 0\nclass AuditElif {};\n#endif\n",
+        })
+
+    def test_redefined_term_keeps_previous_opaque_policy(self):
+        self.assert_clean({
+            "a.c": b"class AuditElif {};\n",
+            "b.c": b"#define CLIENT\n#ifdef SERVER\n#elif defined(CLIENT)\n"
+                   b"class AuditElif {};\n#endif\n",
+        })
 
 
 if __name__ == "__main__":
