@@ -1,7 +1,9 @@
-"""Static producer/consumer contract checks; does not execute Enforce or the engine."""
+"""Producer/consumer contracts and stubbed source slices, not DayZ or the Enforce VM."""
 import re
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from enforce_scalar_slice import load
 ROOT = Path(__file__).resolve().parents[2]
 def body(text, name):
     text = re.sub(r'//[^\n]*|/\*[\s\S]*?\*/', '', text)
@@ -53,5 +55,99 @@ class BroadcastContract(unittest.TestCase):
                 self.assertNotIn('rpc.Reset',code)
                 self.assertNotIn('rpc = null;',code[code.index('m_ReusableBroadcastPlayers.Count()'):])
                 self.assertLess(code.index('if (!recipient)'),start)
+
+class Players(list):
+    """An allocated Enforce array is non-null even when empty."""
+    Clear = list.clear
+    Insert = list.append
+
+    def __bool__(self):
+        return True
+
+    def Find(self, target):
+        return self.index(target) if target in self else -1
+
+    def Copy(self, source):
+        self[:] = source
+
+
+class ReplayRoster(unittest.TestCase):
+    def setUp(self):
+        server = (ROOT / 'scripts/5_Mission/LFPG_NetworkManagerImpl.c').read_text(encoding='utf-8')
+        self.roster = [object() for _ in range(64)]
+        self.scans = 0
+        self.state = SimpleNamespace(
+            m_FullSyncReplayActive=False, m_FullSyncPlayer=self.roster[-1],
+            m_ReusableBroadcastPlayers=Players(), m_ReusableBroadcastBatchPlayers=Players(),
+            m_ActiveBroadcastBatchPlayers=None,
+        )
+
+        def get_players(dest):
+            self.scans += 1
+            dest.extend(self.roster)
+
+        # Execute the loader and the synchronous replay scope up to selection
+        # of the next player. Bind field assignments to the same manager stub.
+        def bind(code, stubs):
+            code = re.sub(r'\bm_', 'manager.m_', code)
+            return load('void Run() {' + code + '}', 'Run', ['manager'], stubs)
+
+        self.fetch = bind(body(server, 'LFPG_LoadBroadcastPlayers'),
+                          {'g_Game': SimpleNamespace(GetPlayers=get_players)})
+        scope = body(server, 'LFPG_StartNextFullSync').split('while (', 1)[0]
+        self.start = bind(scope, {'FlushDeferredBroadcasts': self.flush})
+        self.rows = []
+        self.deferred = 24
+
+    def flush(self):
+        for _ in range(self.deferred):
+            self.fetch(self.state)
+            self.rows.append(list(self.state.m_ReusableBroadcastPlayers))
+            # The vanilla distance filter may remove the player from this row.
+            self.state.m_ReusableBroadcastPlayers.Clear()
+
+    def test_only_joiner_is_considered_and_next_broadcast_is_normal(self):
+        self.start(self.state)
+        self.assertEqual(self.scans, 1)
+        self.assertEqual(self.rows, [[self.roster[-1]]] * 24)
+        self.assertIsNone(self.state.m_ActiveBroadcastBatchPlayers)
+        self.assertEqual(self.state.m_ReusableBroadcastBatchPlayers, [])
+        self.fetch(self.state)
+        self.assertEqual(self.state.m_ReusableBroadcastPlayers, self.roster)
+        self.assertEqual(self.scans, 2)
+
+    def test_departed_player_is_not_reintroduced_or_requeried(self):
+        self.roster.pop()
+        self.start(self.state)
+        self.assertEqual(self.scans, 1)
+        self.assertEqual(self.rows, [[]] * 24)
+
+    def test_empty_flush_does_not_enumerate_players(self):
+        self.deferred = 0
+        self.start(self.state)
+        self.assertEqual(self.scans, 0)
+        self.assertIsNone(self.state.m_ActiveBroadcastBatchPlayers)
+
+    def test_missing_player_does_not_leak_into_next_replay(self):
+        self.state.m_FullSyncPlayer = None
+        self.start(self.state)
+        self.assertEqual(self.scans, 0)
+        self.assertEqual(self.rows, [[]] * 24)
+        self.rows.clear()
+        self.state.m_FullSyncPlayer = self.roster[0]
+        self.start(self.state)
+        self.assertEqual(self.scans, 1)
+        self.assertEqual(self.rows, [[self.roster[0]]] * 24)
+
+    def test_nested_replay_borrows_but_does_not_clear_normal_batch(self):
+        batch = self.state.m_ReusableBroadcastBatchPlayers
+        batch.extend(self.roster)
+        self.state.m_ActiveBroadcastBatchPlayers = batch
+        self.start(self.state)
+        self.assertEqual(self.scans, 0)
+        self.assertIs(self.state.m_ActiveBroadcastBatchPlayers, batch)
+        self.assertEqual(batch, self.roster)
+
+
 if __name__=='__main__':
     unittest.main()
