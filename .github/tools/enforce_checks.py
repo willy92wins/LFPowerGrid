@@ -11,6 +11,7 @@ Checks
                    quoted string on line 1, pointing at a quote that does not
                    exist, which sends debugging in the wrong direction.
   NUL_BYTES        NUL inside a text file: an interrupted or racing write.
+  READ_ERROR       A text file could not be read; continue to check its siblings.
   UTF8             Invalid UTF-8 bytes in Enforce source; report the first
                    invalid byte offset instead of analyzing replaced text.
   LINE_ENDING      Bare CR in Enforce source; use LF or CRLF. Reports the
@@ -309,8 +310,15 @@ def main():
             if ext not in TEXT_EXT:
                 continue
 
-            with open(path, "rb") as fh:
-                data = fh.read()
+            try:
+                with open(path, "rb") as fh:
+                    data = fh.read()
+            except OSError as exc:
+                detail = "could not read file"
+                if exc.errno is not None:
+                    detail += " (errno %d)" % exc.errno
+                rep.fail("READ_ERROR", rel, detail)
+                continue
             n_text += 1
 
             if ext in ENFORCE_EXT and data.startswith(BOM):
