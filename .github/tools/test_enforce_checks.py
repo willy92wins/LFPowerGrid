@@ -46,6 +46,45 @@ class DetectsDefects(unittest.TestCase):
         self.assertIn(code, out, "expected %s in:\n%s" % (code, out))
         self.assertEqual(rc, 1, "a planted defect must fail the run")
 
+    def test_file_io_error_fails_and_checks_readable_siblings(self):
+        import contextlib
+        import errno
+        import io
+        from unittest.mock import patch, mock_open
+
+        import enforce_checks as checker
+
+        actual_open = open
+        filename_from_os = "placeholder-absolute-error-path"
+        for stage in ("open", "read"):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as root:
+                for name, payload in (("blocked.c", CLEAN), ("damaged.c", b"\xff"),
+                                      ("ok.c", CLEAN)):
+                    with actual_open(os.path.join(root, name), "wb") as fh:
+                        fh.write(payload)
+
+                def mocked_open(path, mode):
+                    if os.path.basename(path) != "blocked.c":
+                        return actual_open(path, mode)
+                    if stage == "open":
+                        raise PermissionError(errno.EACCES, "cannot open", filename_from_os)
+                    handle = mock_open()()
+                    handle.read.side_effect = OSError(errno.EIO, "cannot read", filename_from_os)
+                    return handle
+
+                out = io.StringIO()
+                with patch.object(checker, "open", mocked_open, create=True), \
+                     patch.object(sys, "argv", [CHECKER, "--root", root]), \
+                     contextlib.redirect_stdout(out):
+                    rc = checker.main()
+                output = out.getvalue()
+                self.assertEqual(rc, 1, output)
+                self.assertRegex(output, r"READ_ERROR\s+\| blocked\.c \| could not read file")
+                self.assertRegex(output, r"UTF8\s+\| damaged\.c \|")
+                self.assertIn("checked 2 text files (2 Enforce)", output)
+                self.assertIn("FAIL=2  WARN=0", output)
+                self.assertNotIn(filename_from_os, output)
+
     def test_bom(self):
         self.assert_fires("BOM", {"a.c": b"\xef\xbb\xbf" + CLEAN})
 
