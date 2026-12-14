@@ -13,6 +13,8 @@ Checks
   NUL_BYTES        NUL inside a text file: an interrupted or racing write.
   UTF8             Invalid UTF-8 bytes in Enforce source; report the first
                    invalid byte offset instead of analyzing replaced text.
+  LINE_ENDING      Bare CR in Enforce source; use LF or CRLF. Reports the
+                   first offending byte because the scanner assumes LF.
   BALANCE          Unbalanced {} () [] after removing strings and comments.
                    Detects truncation, which is silent otherwise.
   DUP_CLASS        The same class declared twice under conditions that can
@@ -61,6 +63,7 @@ TEXT_EXT = ENFORCE_EXT | {".cpp", ".layout", ".rvmat", ".csv", ".txt", ".xml", "
 
 BOM = b"\xef\xbb\xbf"
 
+BARE_CR = re.compile(rb"\r(?!\n)")
 NONCODE_TOKEN = re.compile(
     r'"(?:[^"\\\n]|\\.)*"'
     r'|//[^\r\n]*'
@@ -324,6 +327,11 @@ def main():
                 decoded = data.decode("utf-8")
             except UnicodeDecodeError as exc:
                 rep.fail("UTF8", rel, "invalid UTF-8 at byte offset %d" % exc.start)
+                continue
+            bad_eol = BARE_CR.search(data)
+            if bad_eol:
+                rep.fail("LINE_ENDING", rel, "bare CR at byte offset %d; use LF or CRLF"
+                         % bad_eol.start())
                 continue
             code = strip_noncode(decoded)
 
