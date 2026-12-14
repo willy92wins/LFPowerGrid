@@ -389,5 +389,32 @@ class StaysQuiet(unittest.TestCase):
         })
 
 
+    def test_bare_cr_hiding_duplicate_is_rejected(self):
+        rc, out = run_on({"dummy.c": b"// comment\rclass Anchor {};\rclass Anchor {};\r"})
+        self.assertEqual(rc, 1, out)
+        self.assertIn("LINE_ENDING", out)
+        self.assertIn("bare CR at byte offset 10", out)
+        self.assertNotIn("DUP_CLASS", out)
+
+    def test_bare_cr_offset_after_multibyte_text_and_crlf(self):
+        prefix = "// café\r\n// thé".encode("utf-8")
+        rc, out = run_on({"dummy.c": prefix + b"\r"})
+        self.assertEqual(rc, 1, out)
+        self.assertIn("bare CR at byte offset %d" % len(prefix), out)
+
+    def test_supported_line_endings_still_find_duplicate(self):
+        for first, second in [(b"\n", b"\n"), (b"\r\n", b"\r\n"),
+                              (b"\r\n", b"\n"), (b"\n", b"\r\n")]:
+            with self.subTest(first=first, second=second):
+                rc, out = run_on({"dummy.c": b"// comment" + first
+                                  + b"class Anchor {};" + second + b"class Anchor {};"})
+                self.assertEqual(rc, 1, out)
+                self.assertIn("dummy.c:2, dummy.c:3", out)
+                self.assertNotIn("LINE_ENDING", out)
+
+    def test_bare_cr_check_is_limited_to_enforce_sources(self):
+        self.assert_clean({"config.cpp": b"// comment\r"})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
