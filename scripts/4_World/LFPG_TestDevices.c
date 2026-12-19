@@ -926,7 +926,7 @@ class LFPG_Generator : PowerGenerator
         #ifdef SERVER
         LFPG_WireJournal.Get().OnOwnerSaved(m_DeviceId, json);
         #endif
-        ctx.Write(json);
+        LFPG_WireHelper.WriteWireJSONChunked(ctx, json);
     }
 
     override bool OnStoreLoad(ParamsReadContext ctx, int version)
@@ -959,7 +959,7 @@ class LFPG_Generator : PowerGenerator
         }
 
         string json;
-        if (!ctx.Read(json))
+        if (!LFPG_WireHelper.ReadWireJSON(ctx, json))
         {
             string slErrJson = "OnStoreLoad: failed to read wires json for " + m_DeviceId;
             LFPG_Util.Error(slErrJson);
