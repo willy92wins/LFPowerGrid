@@ -254,6 +254,13 @@ static const float LFPG_OCC_FORCED_RECHECK_MS = 300.0;  // v0.7.38: 800→300 (l
 // See LFPG_Migrators.c for migration chain and compatibility strategy.
 static const int   LFPG_PERSIST_VER = 3;  // v4.0: DeviceBase refactor, per-device version — WIPE REQUIRED
 static const int   LFPG_VANILLA_PERSIST_VER = 2;
+// ParamsWriteContext cannot round-trip a single string over ~1 KB (engine logs
+// "String CORRUPTED - FIX OnStoreLoad()" and the device loses its wires).
+// Wire JSON is stored as marker + chunk count + chunks under this length;
+// see LFPG_WireHelper.WriteWireJSONChunked / ReadWireJSON.
+static const string LFPG_WIRE_CHUNK_MARKER = "LFPG_WIRE_CHUNKS_V1";
+static const int   LFPG_WIRE_CHUNK_LEN = 900;
+static const int   LFPG_WIRE_CHUNK_MAX = 4096;
 static const int   LFPG_WIRE_JOURNAL_VER = 1;
 static const int   LFPG_WIRE_JOURNAL_MAX_ENTRIES = 128;
 static const int   LFPG_WIRE_JOURNAL_TTL_MS = 3600000;

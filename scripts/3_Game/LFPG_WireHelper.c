@@ -288,6 +288,75 @@ class LFPG_WireHelper
         return s_EmptyWiresJSON;
     }
 
+    // ---- ParamsWriteContext transport ----
+    // A single string written through ParamsWriteContext cannot be read back
+    // once it exceeds ~1 KB: the engine logs "String CORRUPTED - FIX
+    // OnStoreLoad()" and the caller loses the whole wire store. Split the JSON
+    // into sub-limit chunks preceded by a marker and the chunk count.
+    static void WriteWireJSONChunked(ParamsWriteContext ctx, string json)
+    {
+        int total = json.Length();
+        int count = 0;
+        if (total > 0)
+        {
+            count = (total + LFPG_WIRE_CHUNK_LEN - 1) / LFPG_WIRE_CHUNK_LEN;
+        }
+        ctx.Write(LFPG_WIRE_CHUNK_MARKER);
+        ctx.Write(count);
+        int start = 0;
+        int i;
+        for (i = 0; i < count; i = i + 1)
+        {
+            int remaining = total - start;
+            int len = LFPG_WIRE_CHUNK_LEN;
+            if (remaining < len)
+            {
+                len = remaining;
+            }
+            ctx.Write(json.Substring(start, len));
+            start = start + len;
+        }
+    }
+
+    // Reassembles the chunked format written by WriteWireJSONChunked and
+    // still accepts the legacy single-string format (saves made before
+    // chunking). Returns false on a short or corrupt read.
+    static bool ReadWireJSON(ParamsReadContext ctx, out string jsonOut)
+    {
+        jsonOut = "";
+        string head;
+        if (!ctx.Read(head))
+        {
+            return false;
+        }
+        if (head != LFPG_WIRE_CHUNK_MARKER)
+        {
+            jsonOut = head;
+            return true;
+        }
+        int count = 0;
+        if (!ctx.Read(count))
+        {
+            return false;
+        }
+        if (count < 0 || count > LFPG_WIRE_CHUNK_MAX)
+        {
+            return false;
+        }
+        int i;
+        for (i = 0; i < count; i = i + 1)
+        {
+            string chunk;
+            if (!ctx.Read(chunk))
+            {
+                jsonOut = "";
+                return false;
+            }
+            jsonOut = jsonOut + chunk;
+        }
+        return true;
+    }
+
     // Serialize wire array to JSON string.
     static void SerializeJSON(array<ref LFPG_WireData> wires, out string jsonOut)
     {
