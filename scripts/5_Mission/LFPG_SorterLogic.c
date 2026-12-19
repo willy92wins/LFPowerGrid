@@ -972,6 +972,12 @@ class LFPG_SorterLogic
 
         // Server-authoritative move: explicit src → dst
         bool moved = GameInventory.LocationSyncMoveEntity(il_src, il_dst);
+        if (moved)
+        {
+            // Server-initiated moves need the inventory command so clients update
+            // their replicated copy; SetSynchDirty alone does not send the move.
+            InventoryInputUserData.SendServerMove(null, InventoryCommandType.SYNC_MOVE, il_src, il_dst);
+        }
         return moved;
     }
 
@@ -1000,7 +1006,10 @@ class LFPG_SorterLogic
         if (!fits)
             return false;
         sourceInventory.GetCurrentInventoryLocation(sourceLocation);
-        return GameInventory.LocationSyncMoveEntity(sourceLocation, destinationLocation);
+        bool moved = GameInventory.LocationSyncMoveEntity(sourceLocation, destinationLocation);
+        if (moved)
+            InventoryInputUserData.SendServerMove(null, InventoryCommandType.SYNC_MOVE, sourceLocation, destinationLocation);
+        return moved;
     }
 
     // ---------------------------------------------------------
@@ -1234,6 +1243,7 @@ class LFPG_SorterLogic
 				moveOk = GameInventory.LocationSyncMoveEntity(ilSrc, ilDst);
                 if (moveOk)
                 {
+                    InventoryInputUserData.SendServerMove(null, InventoryCommandType.SYNC_MOVE, ilSrc, ilDst);
                     done[idx] = true;
                     repositioned = repositioned + 1;
                     progress = true;
