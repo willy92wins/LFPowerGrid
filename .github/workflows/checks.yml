@@ -73,6 +73,9 @@ jobs:
       - name: Wire journal structure pins (offline)
         run: python .github/tools/test_wire_journal_structure.py
 
+      - name: Wire JSON chunk transport (offline source slice)
+        run: python .github/tools/test_wire_json_chunks.py
+
       - name: Memory Cell Toggle rising-edge (offline source slice)
         run: python .github/tools/test_memorycell_toggle.py
 

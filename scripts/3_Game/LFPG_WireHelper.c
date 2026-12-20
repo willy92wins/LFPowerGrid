@@ -291,16 +291,25 @@ class LFPG_WireHelper
     // ---- ParamsWriteContext transport ----
     // A single string written through ParamsWriteContext cannot be read back
     // once it exceeds ~1 KB: the engine logs "String CORRUPTED - FIX
-    // OnStoreLoad()" and the caller loses the whole wire store. Split the JSON
-    // into sub-limit chunks preceded by a marker and the chunk count.
+    // OnStoreLoad()" and the caller loses the whole wire store.
+    // A payload that fits the legacy single-string limit is still written as a
+    // plain string (one ctx.Write, no marker), so a build without chunk
+    // support keeps reading it. Only longer payloads use the chunk container:
+    // marker + chunk count + chunks under LFPG_WIRE_CHUNK_LEN.
+    // ROLLBACK: a world that has already saved a chunked payload cannot be
+    // read by a build without ReadWireJSON. It takes the marker for the JSON,
+    // clears the wires and re-saves just the marker, so the chunks are lost
+    // for good. To roll such a world back, restore a save backup taken BEFORE
+    // deploying chunking; reinstalling chunk support later does not recover it.
     static void WriteWireJSONChunked(ParamsWriteContext ctx, string json)
     {
         int total = json.Length();
-        int count = 0;
-        if (total > 0)
+        if (total <= LFPG_WIRE_LEGACY_MAX)
         {
-            count = (total + LFPG_WIRE_CHUNK_LEN - 1) / LFPG_WIRE_CHUNK_LEN;
+            ctx.Write(json);
+            return;
         }
+        int count = (total + LFPG_WIRE_CHUNK_LEN - 1) / LFPG_WIRE_CHUNK_LEN;
         ctx.Write(LFPG_WIRE_CHUNK_MARKER);
         ctx.Write(count);
         int start = 0;

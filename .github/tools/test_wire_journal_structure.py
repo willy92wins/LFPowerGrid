@@ -320,6 +320,9 @@ class WireJournalStructure(unittest.TestCase):
         self.assertIn("m_LoadedWireJSON = json;", gload)
         wh = src(ROOT / "scripts/3_Game/LFPG_WireHelper.c")
         write = method(wh, "WriteWireJSONChunked")
+        self.assertIn("if (total <= LFPG_WIRE_LEGACY_MAX)", write)
+        self.assertLess(write.find("ctx.Write(json);"),
+                        write.find("ctx.Write(LFPG_WIRE_CHUNK_MARKER);"))
         self.assertIn("ctx.Write(LFPG_WIRE_CHUNK_MARKER);", write)
         self.assertIn("ctx.Write(count);", write)
         self.assertIn("ctx.Write(json.Substring(start, len));", write)
@@ -331,6 +334,10 @@ class WireJournalStructure(unittest.TestCase):
         chunk_len = re.search(r"LFPG_WIRE_CHUNK_LEN = (\d+)", df)
         self.assertIsNotNone(chunk_len)
         self.assertLess(int(chunk_len.group(1)), 1000)
+        legacy_max = re.search(r"LFPG_WIRE_LEGACY_MAX = (\d+)", df)
+        self.assertIsNotNone(legacy_max)
+        self.assertLessEqual(int(legacy_max.group(1)), int(chunk_len.group(1)))
+        self.assertLess(int(legacy_max.group(1)), 1000)
 
     def test_manager_assignments(self):
         wj = src(WJ)

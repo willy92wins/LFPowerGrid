@@ -256,10 +256,13 @@ static const int   LFPG_PERSIST_VER = 3;  // v4.0: DeviceBase refactor, per-devi
 static const int   LFPG_VANILLA_PERSIST_VER = 2;
 // ParamsWriteContext cannot round-trip a single string over ~1 KB (engine logs
 // "String CORRUPTED - FIX OnStoreLoad()" and the device loses its wires).
-// Wire JSON is stored as marker + chunk count + chunks under this length;
-// see LFPG_WireHelper.WriteWireJSONChunked / ReadWireJSON.
+// Wire JSON up to LFPG_WIRE_LEGACY_MAX keeps the old single-string layout so a
+// rolled-back build still reads it; longer payloads are stored as marker +
+// chunk count + chunks under LFPG_WIRE_CHUNK_LEN.
+// See LFPG_WireHelper.WriteWireJSONChunked / ReadWireJSON.
 static const string LFPG_WIRE_CHUNK_MARKER = "LFPG_WIRE_CHUNKS_V1";
 static const int   LFPG_WIRE_CHUNK_LEN = 900;
+static const int   LFPG_WIRE_LEGACY_MAX = 900;
 static const int   LFPG_WIRE_CHUNK_MAX = 4096;
 static const int   LFPG_WIRE_JOURNAL_VER = 1;
 static const int   LFPG_WIRE_JOURNAL_MAX_ENTRIES = 128;
