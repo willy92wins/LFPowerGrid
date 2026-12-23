@@ -4060,7 +4060,7 @@ class LFPG_CableRenderer
                 {
                     // Re-insert with TARGET_MISSING reason and fresh retryCount.
                     // AddRetry already checks for duplicates (no-op if key exists).
-                    AddRetry(ownerId, w, LFPG_RetryReason.TARGET_MISSING);
+                    AddRetryForKey(wireKey, ownerId, w, LFPG_RetryReason.TARGET_MISSING);
                     reconciled = reconciled + 1;
                 }
             }
@@ -4085,8 +4085,11 @@ class LFPG_CableRenderer
     // ===========================
     protected void AddRetry(string ownerDeviceId, int wireIndex, int retryReason)
     {
-        string wireKey = ownerDeviceId + "|" + wireIndex.ToString();
+        AddRetryForKey(ownerDeviceId + "|" + wireIndex.ToString(), ownerDeviceId, wireIndex, retryReason);
+    }
 
+    protected void AddRetryForKey(string wireKey, string ownerDeviceId, int wireIndex, int retryReason)
+    {
         if (m_RetryQueue.Contains(wireKey))
             return;
 
