@@ -289,11 +289,13 @@ class LFPG_Cable3D
 		int budget = LFPG_C3D_WORK_PER_FRAME;
 		int examined = 0;
 		int queued = s_Queue.Count();
-		while (budget > 0 && examined < queued && s_Queue.Count() > 0)
+		int head = 0;
+		while (budget > 0 && examined < queued && head < s_Queue.Count())
 		{
 			examined = examined + 1;
 			budget = budget - 1;
-			LFPG_CableParticle p = s_Queue[0];
+			LFPG_CableParticle p = s_Queue[head];
+			head = head + 1;
 			bool requeue = false;
 			if (p && p.IsValid() && p.m_Cable3DLook != p.m_Cable3DWant)
 			{
@@ -313,7 +315,18 @@ class LFPG_Cable3D
 				s_Queue.Insert(p);
 			else if (p)
 				p.m_Cable3DQueued = false;
-			s_Queue.RemoveOrdered(0);
+		}
+		if (head > 0 && head >= s_Queue.Count())
+		{
+			s_Queue.Clear();
+		}
+		else if (head > 0)
+		{
+			array<ref LFPG_CableParticle> tail = new array<ref LFPG_CableParticle>;
+			int i;
+			for (i = head; i < s_Queue.Count(); i = i + 1)
+				tail.Insert(s_Queue[i]);
+			s_Queue = tail;
 		}
 
 		if (s_Settings.DebugLog)
