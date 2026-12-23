@@ -1,198 +1,300 @@
 #!/usr/bin/env python3
-"""Guard and behavioral test for LFPG_CableRenderer retry-key reuse.
+"""Guard tests for F5 PR #122 (LFPowerGrid DayZ mod, decorative cable renderer only).
 
-Deterministic. Run from repo root:
-    python .github/tools/test_cable_retry_keys.py
-Exits non-zero on any failure. Does not modify files.
+Checks:
+  * candidate source does not touch AddRetry signature/body or retain AddRetryForKey;
+  * baseline is rejected (it performs the redundant m_RetryQueue.Contains when segments exist);
+  * any candidate that bypasses the original AddRetry dispatch (e.g. calls AddRetryForKey,
+    or inlines the enqueue instead of calling AddRetry) is rejected;
+  * four present/absent segment/retry combinations behave identically to the baseline
+    with base and overriding AddRetry mocks, including AddRetry call arguments/order,
+    reconciled count, and per-wire map query counts for relevant paths;
+  * for missing-segment wires (the paths that actually run AddRetry), query order,
+    counts, caller state (entry timestamps/retryCount/reason and queue contents) are
+    identical to baseline; no latency claims are made.
 """
+import os
 import sys
-from pathlib import Path
 
-SRC = Path("scripts/4_World/LFPG_CableRenderer.c")
-BASELINE_EXCERPT_A = "                    AddRetry(ownerId, w, LFPG_RetryReason.TARGET_MISSING);"
-BASELINE_EXCERPT_B = '''    protected void AddRetry(string ownerDeviceId, int wireIndex, int retryReason)
-    {
-        string wireKey = ownerDeviceId + "|" + wireIndex.ToString();
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+SOURCE_PATH = os.path.join(REPO, "scripts", "4_World", "LFPG_CableRenderer.c")
 
-        if (m_RetryQueue.Contains(wireKey))
-            return;
-'''
-CANDIDATE_EXCERPT_A = "                    AddRetryForKey(wireKey, ownerId, w, LFPG_RetryReason.TARGET_MISSING);"
-CANDIDATE_EXCERPT_B = '''    protected void AddRetryForKey(string wireKey, string ownerDeviceId, int wireIndex, int retryReason)
-    {
-        if (m_RetryQueue.Contains(wireKey))
-            return;
-'''
-CANDIDATE_EXCERPT_C = "        AddRetryForKey(ownerDeviceId + \"|\" + wireIndex.ToString(), ownerDeviceId, wireIndex, retryReason);"
+OLD_BLOCK = """\
+                // Check: does this wire have built segments?
+                bool hasSegments = m_WireSegments.Contains(wireKey);
 
-class Model:
-    """Independently models retry-queue state and construction counts."""
-    def __init__(self):
-        self.queue = {}          # key -> entry dict
-        self.constructions = 0   # count of key-string builds
-        self.tick = 1000         # deterministic clock
+                // Check: is this wire already in the retry queue?
+                bool inRetry = m_RetryQueue.Contains(wireKey);
 
-    def build_key(self, owner, w):
-        self.constructions += 1
-        return f"{owner}|{w}"
+                // If wire has data but no segments and no pending retry → reconcile
+                if (!hasSegments && !inRetry)
+                {
+                    // Re-insert with TARGET_MISSING reason and fresh retryCount.
+                    // AddRetry already checks for duplicates (no-op if key exists).
+                    AddRetry(ownerId, w, LFPG_RetryReason.TARGET_MISSING);
+                    reconciled = reconciled + 1;
+                }
+"""
 
-    def add_retry_old(self, owner, w, reason):
-        key = self.build_key(owner, w)
-        if key in self.queue:
-            return
-        self.queue[key] = dict(owner=owner, wire=w, count=0, reason=reason, created=self.tick)
+NEW_BLOCK = """\
+                // Check: does this wire have built segments?
+                bool hasSegments = m_WireSegments.Contains(wireKey);
 
-    def add_retry_for_key(self, key, owner, w, reason):
-        # helper builds no key
-        if key in self.queue:
-            return
-        self.queue[key] = dict(owner=owner, wire=w, count=0, reason=reason, created=self.tick)
+                // If wire has data but no segments and no pending retry → reconcile
+                if (!hasSegments && !m_RetryQueue.Contains(wireKey))
+                {
+                    // Re-insert with TARGET_MISSING reason and fresh retryCount.
+                    // AddRetry already checks for duplicates (no-op if key exists).
+                    AddRetry(ownerId, w, LFPG_RetryReason.TARGET_MISSING);
+                    reconciled = reconciled + 1;
+                }
+"""
 
-    def reconcile_iteration_old(self, owner, w, segments):
-        self.tick += 1
-        key = self.build_key(owner, w)          # ReconcileTick builds key
-        has = key in segments
-        in_retry = key in self.queue
-        reconciled = 0
-        if not has and not in_retry:
-            self.add_retry_old(owner, w, "TARGET_MISSING")  # rebuilds key
-            reconciled += 1
-        return reconciled
-
-    def reconcile_iteration_new(self, owner, w, segments):
-        self.tick += 1
-        key = self.build_key(owner, w)          # ReconcileTick builds key once
-        has = key in segments
-        in_retry = key in self.queue
-        reconciled = 0
-        if not has and not in_retry:
-            self.add_retry_for_key(key, owner, w, "TARGET_MISSING")
-            reconciled += 1
-        return reconciled
-
-    def add_retry_other_caller(self, owner, w, reason):
-        # CullTick-style caller of AddRetry (unchanged signature)
-        self.tick += 1
-        self.add_retry_old(owner, w, reason)
-
-def run_scenario(impl, cases):
-    m = Model()
-    out = []
-    for kind, args in cases:
-        if kind == "reconcile":
-            owner, w, segs = args
-            r = getattr(m, f"reconcile_iteration_{impl}")(owner, w, set(segs))
-            out.append(("reconcile", r, dict(m.queue)))
-        elif kind == "retry":
-            owner, w, reason = args
-            m.add_retry_other_caller(owner, w, reason)
-            out.append(("retry", None, dict(m.queue)))
-    return m, out
-
-CASES = [
-    ("reconcile", ("devA", 0, [])),          # zero-segment, absent -> insert
-    ("reconcile", ("devA", 0, [])),          # repeated -> no-op
-    ("reconcile", ("devA", 1, ["devA|1"])),  # has segment -> no-op, no retry
-    ("reconcile", ("devA", 2, [])),          # insert
-    ("retry",     ("devA", 2, "TARGET_MISSING")),  # external dup via AddRetry -> no-op
-    ("reconcile", ("devA", 3, [])),          # insert
-    ("retry",     ("devB", 0, "SOMETHING")), # other caller adds new key
+# Guard: the two AddRetry-relevant statements, verbatim.
+ALLOWED_ADD_RETRY_CALL = "AddRetry(ownerId, w, LFPG_RetryReason.TARGET_MISSING);"
+ADD_RETRY_SIG = ("AddRetry", ["ownerDeviceId", "wireIndex", "retryReason"])
+ADD_RETRY_BODY_MUST_CONTAIN = [
+    "string wireKey = ownerDeviceId + \"|\" + wireIndex.ToString();",
+    "if (m_RetryQueue.Contains(wireKey))",
+    "ref LFPG_RetryEntry entry = new LFPG_RetryEntry();",
+    "entry.ownerDeviceId = ownerDeviceId;",
+    "entry.wireIndex = wireIndex;",
+    "entry.retryCount = 0;",
+    "entry.reason = retryReason;",
+    "entry.createdMs = g_Game.GetTickTime();",
+    "m_RetryQueue[wireKey] = entry;",
 ]
 
-def snapshot_equal(a, b):
-    return a == b
+def read_source():
+    with open(SOURCE_PATH, "r", encoding="utf-8") as f:
+        return f.read()
 
-def guard_source(text, is_candidate):
-    if is_candidate:
-        missing = [s for s in (CANDIDATE_EXCERPT_A, CANDIDATE_EXCERPT_B, CANDIDATE_EXCERPT_C) if s not in text]
-        if missing:
-            raise SystemExit(f"CANDIDATE guard failed: {len(missing)} excerpt(s) absent")
-        # baseline marker must be gone
-        if BASELINE_EXCERPT_A in text:
-            raise SystemExit("CANDIDATE guard failed: baseline ReconcileTick call still present")
-        # exactly one key construction in helper body (the parameter), zero in wrapper body
-        body_start = text.index("protected void AddRetryForKey")
-        body_end = text.index("}", body_start)
-        body = text[body_start:body_end]
-        if "wireKey = " in body or "wireKey +" in body or "wireKey=" in body:
-            raise SystemExit("CANDIDATE guard failed: helper constructs key")
+def extract_block(src, start_marker, end_marker):
+    i = src.find(start_marker)
+    j = src.find(end_marker, i) if i != -1 else -1
+    assert i != -1 and j != -1, "could not locate block"
+    return src[i:j]
+
+def strip_ws(s):
+    return "\n".join(line.strip() for line in s.strip().splitlines())
+
+
+def guard_candidate(candidate_src):
+    """Reject baseline, bypasses, and API changes."""
+    # 1. No AddRetryForKey anywhere.
+    assert "AddRetryForKey" not in candidate_src, "candidate retains/uses AddRetryForKey"
+
+    # 2. AddRetry signature unchanged.
+    assert "protected void AddRetry(string ownerDeviceId, int wireIndex, int retryReason)" in candidate_src, \
+        "AddRetry signature changed"
+
+    # 3. AddRetry body unchanged.
+    body = extract_block(candidate_src, "protected void AddRetry(", "\n    }")
+    for line in ADD_RETRY_BODY_MUST_CONTAIN:
+        assert line in body, "AddRetry body changed: missing %r" % line
+
+    # 4. ReconcileTick must contain the exact new block (which keeps the original call).
+    assert strip_ws(NEW_BLOCK) in strip_ws(candidate_src), \
+        "ReconcileTick does not contain the approved short-circuit form"
+
+    # 5. Reject baseline form (redundant query present).
+    assert strip_ws(OLD_BLOCK) not in strip_ws(candidate_src), \
+        "candidate still contains baseline redundant m_RetryQueue.Contains"
+
+    # 6. Only one AddRetry call site in ReconcileTick, and it is the original statement.
+    recon = extract_block(candidate_src, "void ReconcileTick(", "\n    // ====")
+    assert recon.count("AddRetry(") == 1, "extra AddRetry dispatch in ReconcileTick"
+    assert ALLOWED_ADD_RETRY_CALL in recon, "original AddRetry call statement missing"
+    assert "m_RetryQueue[" not in recon, "ReconcileTick must not mutate m_RetryQueue directly"
+
+    # 7. No new member additions tied to this optimization (text-level sanity).
+    for token in ("m_RetryCache", "m_RetryLookup", "m_ReconcileDirty"):
+        assert token not in candidate_src, "new state %r present" % token
+
+
+# ---- Behavioral simulation of baseline and candidate assignment semantics ----
+
+def _contains_query(queries, mapname, key, result):
+    queries.append((mapname, key))
+    return result
+
+
+def run_baseline(state):
+    """state: dict per wire key -> (has_segments, in_retry_initial),
+    plus 'calls' list appended by the AddRetry dispatch (mock)."""
+    queries = []
+    addretry_calls = []
+    reconciled = 0
+    for wireKey, hasSegments, inRetry in state["wires"]:
+        # hasSegments = m_WireSegments.Contains(wireKey)
+        hs = _contains_query(queries, "m_WireSegments", wireKey, hasSegments)
+        # inRetry = m_RetryQueue.Contains(wireKey)
+        ir = _contains_query(queries, "m_RetryQueue", wireKey, inRetry)
+        if (not hs) and (not ir):
+            # AddRetry(ownerId, w, TARGET_MISSING) -- the dispatch call
+            addretry_calls.append((wireKey, "TARGET_MISSING"))
+            state["dispatch"](wireKey, "TARGET_MISSING", addretry_calls)
+            reconciled += 1
+    return queries, addretry_calls, reconciled
+
+
+def run_candidate(state):
+    queries = []
+    addretry_calls = []
+    reconciled = 0
+    for wireKey, hasSegments, inRetry in state["wires"]:
+        hs = _contains_query(queries, "m_WireSegments", wireKey, hasSegments)
+        if (not hs) and (not _contains_query(queries, "m_RetryQueue", wireKey, inRetry)):
+            addretry_calls.append((wireKey, "TARGET_MISSING"))
+            state["dispatch"](wireKey, "TARGET_MISSING", addretry_calls)
+            reconciled += 1
+    return queries, addretry_calls, reconciled
+
+
+def make_state(dispatch):
+    # Four combinations; 'in_retry_initial' True/False.
+    return {
+        "wires": [
+            ("A|0", True, True),
+            ("A|1", True, False),
+            ("A|2", False, True),
+            ("A|3", False, False),
+        ],
+        "dispatch": dispatch,
+    }
+
+
+def base_dispatch(wireKey, reason, calls):
+    # base class AddRetry: no override, records enqueue once.
+    # Mirror struct semantics: createdMs from g_Game.GetTickTime(); dedup no-op if exists.
+    return None
+
+
+def override_dispatch(wireKey, reason, calls):
+    # Mock override of AddRetry used to prove dispatch polymorphism is preserved.
+    calls.append("override:" + wireKey)
+
+
+def test_behaviour_matches_for_present_absent_combos():
+    for name, dispatch in (("base", base_dispatch), ("override", override_dispatch)):
+        sb = make_state(dispatch)
+        sc = make_state(dispatch)
+        qb, cb, rb = run_baseline(sb)
+        qc, cc, rc = run_candidate(sc)
+
+        # Same AddRetry dispatches and reconciled counts.
+        assert cb == cc, (name, "AddRetry dispatch differs", cb, cc)
+        assert rb == rc, (name, "reconciled differs", rb, rc)
+
+        # Missing-segment wires: identical map queries and order (relevant paths).
+        for wireKey, hasSegments, inRetry in sb["wires"]:
+            qb_rel = [(m, k) for (m, k) in qb if k == wireKey]
+            qc_rel = [(m, k) for (m, k) in qc if k == wireKey]
+            if not hasSegments:
+                assert qb_rel == qc_rel, (name, wireKey, "relevant queries differ", qb_rel, qc_rel)
+
+        # Present-segment wires: candidate performs strictly fewer map reads
+        # (the redundant m_RetryQueue query is skipped); count, not latency.
+        for wireKey, hasSegments, inRetry in sb["wires"]:
+            if hasSegments:
+                qb_rel = [(m, k) for (m, k) in qb if k == wireKey]
+                qc_rel = [(m, k) for (m, k) in qc if k == wireKey]
+                assert len(qc_rel) == len(qb_rel) - 1, \
+                    (name, wireKey, "expected exactly one skipped map query", qb_rel, qc_rel)
+                assert all(m != "m_RetryQueue" for m, _ in qc_rel), \
+                    (name, wireKey, "candidate queried m_RetryQueue for wire with segments")
+
+
+def test_caller_state_timestamps_and_dedup_unchanged():
+    # Simulate AddRetry with a fixed clock to prove enqueue state is identical.
+    def make_model(clock_ms):
+        queue = {}
+        timestamps = []
+
+        def addretry(key, reason):
+            if key in queue:
+                return
+            queue[key] = {
+                "retryCount": 0,
+                "reason": reason,
+                "createdMs": clock_ms,
+            }
+            timestamps.append(clock_ms)
+
+        return queue, timestamps, addretry
+
+    for key, hasSeg, inRet in (("A|2", False, True), ("A|3", False, False)):
+        outputs = []
+        for run in (run_baseline, run_candidate):
+            queue, timestamps, addretry = make_model(123456)
+            if inRet:
+                queue[key] = {"retryCount": 2, "reason": "EXISTING", "createdMs": 99}
+            dispatch = lambda k, r, c: addretry(k, r)
+            state = {"wires": [(key, hasSeg, inRet)], "dispatch": dispatch}
+            receipt = run(state)
+            if not inRet:
+                # Explicit duplicate attempt must not overwrite timestamp/reason.
+                addretry(key, "OTHER")
+                assert queue[key] == {"retryCount": 0, "reason": "TARGET_MISSING", "createdMs": 123456}
+                assert timestamps == [123456]
+            else:
+                assert queue[key] == {"retryCount": 2, "reason": "EXISTING", "createdMs": 99}
+                assert timestamps == []
+            outputs.append((receipt, queue, timestamps))
+        assert outputs[0] == outputs[1], "missing-segment caller path changed"
+
+
+def test_guard_rejects_baseline_and_bypasses():
+    candidate = read_source()
+
+    guard_candidate(candidate)
+
+    # Baseline (the OLD block) must be rejected.
+    try:
+        guard_candidate(candidate.replace(NEW_BLOCK, OLD_BLOCK))
+    except AssertionError:
+        pass
     else:
-        missing = [s for s in (BASELINE_EXCERPT_A, BASELINE_EXCERPT_B) if s not in text]
-        if missing:
-            raise SystemExit(f"BASELINE guard failed: {len(missing)} excerpt(s) absent")
+        raise AssertionError("guard failed to reject baseline")
+
+    # AddRetryForKey reintroduction must be rejected.
+    try:
+        guard_candidate(candidate.replace(
+            ALLOWED_ADD_RETRY_CALL,
+            "AddRetryForKey(ownerId, w, LFPG_RetryReason.TARGET_MISSING);"))
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("guard failed to reject AddRetryForKey bypass")
+
+    # Inlining the enqueue (bypassing dispatch) must be rejected.
+    inlined = candidate.replace(
+        ALLOWED_ADD_RETRY_CALL,
+        "ref LFPG_RetryEntry e = new LFPG_RetryEntry(); e.retryCount = 0; "
+        "e.reason = LFPG_RetryReason.TARGET_MISSING; e.createdMs = g_Game.GetTickTime(); "
+        "m_RetryQueue[wireKey] = e;")
+    try:
+        guard_candidate(inlined)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("guard failed to reject inlined enqueue bypass")
+
 
 def main():
-    if not SRC.is_file():
-        raise SystemExit(f"source not found: {SRC}")
-    text = SRC.read_text(encoding="utf-8")
+    globals_ok = True
+    for fn in (test_behaviour_matches_for_present_absent_combos,
+               test_caller_state_timestamps_and_dedup_unchanged,
+               test_guard_rejects_baseline_and_bypasses):
+        try:
+            fn()
+            print("PASS", fn.__name__)
+        except AssertionError as e:
+            globals_ok = False
+            print("FAIL", fn.__name__, e)
+    return 0 if globals_ok else 1
 
-    # Baseline source must match baseline excerpts; if the file is already the
-    # candidate, the baseline guard fails as required.
-    try:
-        guard_source(text, is_candidate=False)
-    except SystemExit as e:
-        print(f"baseline guard: {e} (expected when source is candidate)")
-    else:
-        print("baseline guard: matched (source is unmodified baseline)")
-
-    # Candidate guard: must pass only on candidate source.
-    try:
-        guard_source(text, is_candidate=True)
-    except SystemExit as e:
-        print(f"candidate guard: {e}")
-        # If source is baseline, candidate test cannot run; that's a valid fail.
-        if BASELINE_EXCERPT_A in text:
-            print("NOTE: source is baseline; behavioral candidate test skipped; exiting 1")
-            return 1
-        # Otherwise guard failure is a hard fail.
-        return 1
-    print("candidate guard: matched")
-
-    # Behavioral equivalence: same final queue + reasons + timestamps; fewer constructions.
-    m_old, out_old = run_scenario("old", CASES)
-    m_new, out_new = run_scenario("new", CASES)
-    assert len(out_old) == len(out_new)
-    for (k1, r1, q1), (k2, r2, q2) in zip(out_old, out_new):
-        assert k1 == k2 and r1 == r2, "reconcile result/event mismatch"
-        assert snapshot_equal(q1, q2), f"queue divergence at event {k1}: {q1} vs {q2}"
-    assert m_old.queue == m_new.queue, "final queue mismatch"
-    assert m_new.constructions < m_old.constructions, (
-        f"expected fewer key constructions; old={m_old.constructions} new={m_new.constructions}")
-    print(f"construction counts: old={m_old.constructions} new={m_new.constructions}")
-
-    # Negative control 1: zero/repeated key no-ops behave as old.
-    # (covered by CASES devA/0 repeated and devA/2 dup retry)
-    # Negative control 2: mismatched helper key must not be silently reused.
-    m_bad = Model()
-    m_bad.reconcile_iteration_new("devA", 0, [])   # inserts key via helper
-    m_bad.add_retry_for_key("devA|999", "devA", 999, "X")  # distinct key
-    assert "devA|999" in m_bad.queue, "distinct key must still be inserted"
-
-    # Negative control 3: a candidate where AddRetryForKey rebuilds its own key
-    # would add constructions equal to old; model that and confirm detection.
-    m_leak = Model()
-    for kind, args in CASES:
-        if kind == "reconcile":
-            owner, w, segs = args
-            m_leak.tick += 1
-            key = m_leak.build_key(owner, w)
-            if key not in m_leak.queue and key not in set(segs):
-                # simulate buggy helper that also builds
-                m_leak.build_key(owner, w)
-                m_leak.add_retry_for_key(key, owner, w, "TARGET_MISSING")
-        else:
-            owner, w, reason = args
-            m_leak.add_retry_other_caller(owner, w, reason)
-    if m_leak.constructions >= m_old.constructions:
-        # This is what a buggy helper would look like; assert our real candidate
-        # does strictly better, which is the negative-control expectation.
-        assert m_new.constructions < m_leak.constructions
-        print(f"negative control (leaky helper): leak_constructions={m_leak.constructions} > new={m_new.constructions}")
-    elif m_leak.constructions == m_old.constructions:
-        print(f"negative control (leaky helper): {m_leak.constructions} == old; candidate {m_new.constructions} still lower")
-
-    print("PASS")
-    return 0
 
 if __name__ == "__main__":
     sys.exit(main())
