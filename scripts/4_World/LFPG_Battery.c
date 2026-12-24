@@ -602,6 +602,21 @@ class LFPG_BatteryBase : LFPG_WireOwnerBase
         SetSynchDirty();
     }
 
+    #ifndef SERVER
+    // True only while LED 0 still carries our green. The count alone is not enough:
+    // right after a battery streams in, the engine puts the config materials back.
+    // An empty battery has no green to find, so it is painted on every sync.
+    protected bool LFPG_AreLEDsPainted(int numLit)
+    {
+        if (numLit != m_LastLitCount)
+            return false;
+
+        string greenTag = "led_green";
+        string firstLed = GetObjectMaterial(0);
+        return firstLed.IndexOf(greenTag) >= 0;
+    }
+    #endif
+
     // Virtual hook for tier LED updates (client only).
     // Base no-op: subclasses override for their LED patterns.
     void LFPG_UpdateLEDs()
@@ -695,7 +710,7 @@ class LFPG_BatteryMedium : LFPG_BatteryBase
             numLit = LFPG_BAT_MED_LED_COUNT;
         }
 
-        if (numLit == m_LastLitCount)
+        if (LFPG_AreLEDsPainted(numLit))
             return;
 
         int i = 0;
@@ -801,7 +816,7 @@ class LFPG_BatteryLarge : LFPG_BatteryBase
             numLit = LFPG_BAT_LRG_LED_COUNT;
         }
 
-        if (numLit == m_LastLitCount)
+        if (LFPG_AreLEDsPainted(numLit))
             return;
 
         int i = 0;
