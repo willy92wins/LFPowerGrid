@@ -32,7 +32,7 @@ class Stage2
 };
 class Stage3
 {
-    texture="LFPowerGrid\data\sorter\textures\housing_smdi.paa";
+    texture="#(argb,8,8,3)color(0,0,0,0,MC)";
     uvSource="tex";
     class uvTransform
     {
@@ -41,4 +41,38 @@ class Stage3
         dir[]={0,0,1};
         pos[]={0,0,0};
     };
+};
+class Stage4
+{
+    texture="#(argb,8,8,3)color(1,1,1,1,AS)";
+    uvSource="tex";
+    class uvTransform
+    {
+        aside[]={1,0,0};
+        up[]={0,1,0};
+        dir[]={0,0,1};
+        pos[]={0,0,0};
+    };
+};
+class Stage5
+{
+    texture="LFPowerGrid\data\sorter\textures\housing_smdi.paa";
+    uvSource="tex";
+    class uvTransform
+    {
+        aside[]={1,0,0};
+        up[]={0,1,0};
+        dir[]={0,0,1};
+        pos[]={0,0,1};
+    };
+};
+class Stage6
+{
+    texture="#(ai,64,64,1)fresnel(1.53,2.44)";
+    uvSource="none";
+};
+class Stage7
+{
+    texture="dz\data\data\env_land_co.paa";
+    uvSource="none";
 };
