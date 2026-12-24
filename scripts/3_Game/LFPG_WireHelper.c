@@ -288,6 +288,84 @@ class LFPG_WireHelper
         return s_EmptyWiresJSON;
     }
 
+    // ---- ParamsWriteContext transport ----
+    // A single string written through ParamsWriteContext cannot be read back
+    // once it exceeds ~1 KB: the engine logs "String CORRUPTED - FIX
+    // OnStoreLoad()" and the caller loses the whole wire store.
+    // A payload that fits the legacy single-string limit is still written as a
+    // plain string (one ctx.Write, no marker), so a build without chunk
+    // support keeps reading it. Only longer payloads use the chunk container:
+    // marker + chunk count + chunks under LFPG_WIRE_CHUNK_LEN.
+    // ROLLBACK: a world that has already saved a chunked payload cannot be
+    // read by a build without ReadWireJSON. It takes the marker for the JSON,
+    // clears the wires and re-saves just the marker, so the chunks are lost
+    // for good. To roll such a world back, restore a save backup taken BEFORE
+    // deploying chunking; reinstalling chunk support later does not recover it.
+    static void WriteWireJSONChunked(ParamsWriteContext ctx, string json)
+    {
+        int total = json.Length();
+        if (total <= LFPG_WIRE_LEGACY_MAX)
+        {
+            ctx.Write(json);
+            return;
+        }
+        int count = (total + LFPG_WIRE_CHUNK_LEN - 1) / LFPG_WIRE_CHUNK_LEN;
+        ctx.Write(LFPG_WIRE_CHUNK_MARKER);
+        ctx.Write(count);
+        int start = 0;
+        int i;
+        for (i = 0; i < count; i = i + 1)
+        {
+            int remaining = total - start;
+            int len = LFPG_WIRE_CHUNK_LEN;
+            if (remaining < len)
+            {
+                len = remaining;
+            }
+            ctx.Write(json.Substring(start, len));
+            start = start + len;
+        }
+    }
+
+    // Reassembles the chunked format written by WriteWireJSONChunked and
+    // still accepts the legacy single-string format (saves made before
+    // chunking). Returns false on a short or corrupt read.
+    static bool ReadWireJSON(ParamsReadContext ctx, out string jsonOut)
+    {
+        jsonOut = "";
+        string head;
+        if (!ctx.Read(head))
+        {
+            return false;
+        }
+        if (head != LFPG_WIRE_CHUNK_MARKER)
+        {
+            jsonOut = head;
+            return true;
+        }
+        int count = 0;
+        if (!ctx.Read(count))
+        {
+            return false;
+        }
+        if (count < 0 || count > LFPG_WIRE_CHUNK_MAX)
+        {
+            return false;
+        }
+        int i;
+        for (i = 0; i < count; i = i + 1)
+        {
+            string chunk;
+            if (!ctx.Read(chunk))
+            {
+                jsonOut = "";
+                return false;
+            }
+            jsonOut = jsonOut + chunk;
+        }
+        return true;
+    }
+
     // Serialize wire array to JSON string.
     static void SerializeJSON(array<ref LFPG_WireData> wires, out string jsonOut)
     {

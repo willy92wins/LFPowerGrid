@@ -23,7 +23,7 @@
 //   [m_DeviceIdLow : int]
 //   [m_DeviceIdHigh : int]
 //   [devicePersistVer : int]
-//   [wireJSON : string]       ← WireOwnerBase
+//   [wireJSON chunks]         ← WireOwnerBase (marker + count + chunks; legacy single string still read)
 //   [...device extras...]     ← LFPG_OnStoreSaveDevice hook
 //
 // v4.0: Initial implementation. Centralizes wire boilerplate
@@ -136,7 +136,7 @@ class LFPG_WireOwnerBase : LFPG_DeviceBase
             LFPG_WireJournal.Get().OnOwnerSaved(m_DeviceId, json);
         }
         #endif
-        ctx.Write(json);
+        LFPG_WireHelper.WriteWireJSONChunked(ctx, json);
 
         LFPG_OnStoreSaveDevice(ctx);
     }
@@ -150,8 +150,10 @@ class LFPG_WireOwnerBase : LFPG_DeviceBase
     // Entity survives with defaults; admin/player can rebuild/resync in-game.
     override bool LFPG_OnStoreLoadExtra(ParamsReadContext ctx, int ver)
     {
+        // Read the wire payload back; a chunked store is reassembled here and
+        // a legacy single-string store still loads unchanged.
         string json;
-        if (!ctx.Read(json))
+        if (!LFPG_WireHelper.ReadWireJSON(ctx, json))
         {
             string errJson = "[LFPG_WireOwnerBase] OnStoreLoad wireJSON truncated on ";
             errJson = errJson + GetType();
