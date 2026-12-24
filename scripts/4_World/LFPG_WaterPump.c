@@ -104,15 +104,6 @@ class LFPG_PumpDeviceBase : LFPG_WireOwnerBase
     override void LFPG_OnVarSyncDevice()
     {
         #ifndef SERVER
-        if (m_PoweredNet)
-        {
-            SetObjectMaterial(LFPG_PUMP_LED_SELECTION_IDX, LFPG_PUMP_LED_RVMAT_ON);
-        }
-        else
-        {
-            SetObjectMaterial(LFPG_PUMP_LED_SELECTION_IDX, LFPG_PUMP_LED_RVMAT_OFF);
-        }
-
         if (m_PoweredNet && !m_PumpLoopSound)
         {
             m_PumpLoopSound = SEffectManager.PlaySound(LFPG_PUMP_LOOP_SOUNDSET, GetPosition());

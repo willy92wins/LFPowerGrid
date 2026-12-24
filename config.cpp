@@ -948,9 +948,6 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
         attachments[] = {"GasMaskFilter", "LFPG_PumpPlate", "LFPG_PumpNails"};
-        hiddenSelections[] = {"pump_led"};
-        hiddenSelectionsTextures[] = {""};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\waterpump\lf_pump_led_off.rvmat"};
         class GUIInventoryAttachmentsProps
         {
             class WaterFilter
@@ -983,9 +980,6 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
         attachments[] = {"GasMaskFilter"};
-        hiddenSelections[] = {"pump_led"};
-        hiddenSelectionsTextures[] = {""};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\waterpump\lf_pump_led_off.rvmat"};
         class GUIInventoryAttachmentsProps
         {
             class WaterFilter
