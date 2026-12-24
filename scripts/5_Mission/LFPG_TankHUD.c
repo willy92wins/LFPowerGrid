@@ -161,16 +161,18 @@ class LFPG_TankHUD
 
         float nowMs = g_Game.GetTime();
         float elapsed = nowMs - m_LastNearPumpCheckMs;
+		bool sameProbe = (player == m_LastNearPumpPlayer && m_LastNearPumpCheckMs >= 0.0 && elapsed >= 0.0);
+		if (sameProbe && elapsed < NEAR_PUMP_CHECK_MS)
+			return m_NearT2Pump;
+
 		vector playerPos = player.GetPosition();
-		if (player == m_LastNearPumpPlayer && m_LastNearPumpCheckMs >= 0.0 && elapsed >= 0.0)
+		if (sameProbe && !m_NearT2Pump && elapsed < NEGATIVE_PUMP_CHECK_MS)
 		{
-			if (elapsed < NEAR_PUMP_CHECK_MS)
-				return m_NearT2Pump;
 			// The query has 1.5m padding: recheck after moving 1m, or at 1s
 			// while stationary so newly streamed/placed pumps are still discovered.
 			vector moved = playerPos - m_LastNearPumpPosition;
 			float movedSq = moved[0] * moved[0] + moved[1] * moved[1] + moved[2] * moved[2];
-			if (!m_NearT2Pump && elapsed < NEGATIVE_PUMP_CHECK_MS && movedSq < 1.0)
+			if (movedSq < 1.0)
 				return false;
 		}
 
