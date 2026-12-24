@@ -16,6 +16,12 @@
 
 Setting up a DayZ server? Follow the [server installation guide](https://powergrid.info/docs/installation/) to load Dabs Framework and register the mod's economy types.
 
+### Updating and rolling back
+
+For a build containing the [long-wire persistence fix (#118)](https://github.com/willy92wins/LFPowerGrid/pull/118), shut down the server cleanly before upgrading. Keep the previous mod build and verify a backup of the active mission's persistence (for example, `storage_1` if that is this instance's folder). A settings JSON backup alone is not a world backup.
+
+To roll back to the older build, restore the matching pre-upgrade persistence snapshot with it. Do not start the older build against a save written by the new build: long wire routes can be lost permanently. Progress after the snapshot is not retained. The fix cannot recreate previously unreadable routes, and a long route can still carry power even if a reconnecting client does not draw it. See the [migration test and rollback warning](https://github.com/willy92wins/LFPowerGrid/pull/118#issuecomment-8019460727).
+
 This repository contains the mod source, not a ready-to-load PBO. [`config.cpp`](config.cpp) lists the required addons, including `DF_Scripts`, and [`include.lst`](include.lst) lists the file types copied by AddonBuilder.
 
 On first load, the mod creates its [settings file](scripts/3_Game/LFPG_Settings.c) at `$profile:LF_PowerGrid\LF_PowerGrid.json`.
