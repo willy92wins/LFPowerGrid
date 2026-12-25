@@ -167,8 +167,13 @@ def _node_through_cap(n: Node) -> float:
     return 1e12
 
 
-def _build_hard_residual(graph: Graph, consumer_ids: set[str] | None) -> Residual:
-    reach = reachable_ids(graph)
+def _build_hard_residual(
+    graph: Graph,
+    consumer_ids: set[str] | None,
+    reach: set[str] | None = None,
+) -> Residual:
+    if reach is None:
+        reach = reachable_ids(graph)
     r = Residual()
     for n in graph.nodes.values():
         r.add_edge(_in(n.id), _out(n.id), _node_through_cap(n))
@@ -241,6 +246,7 @@ class Oracle:
         self_need = self._reachable_self_need(graph)
         best = 0.0
         n = len(consumers)
+        reach = reachable_ids(graph) if type(graph) is Graph and n > 1 else None
         for k in range(0, n + 1):
             for combo in combinations(consumers, k):
                 ids: set[str] = set()
@@ -248,7 +254,9 @@ class Oracle:
                 for c in combo:
                     ids.add(c.id)
                     consumer_need = consumer_need + c.hard_demand
-                flow = _build_hard_residual(graph, ids).max_flow(SUPER_SRC, SUPER_SNK)
+                flow = _build_hard_residual(graph, ids, reach).max_flow(
+                    SUPER_SRC, SUPER_SNK
+                )
                 if flow + EPS >= consumer_need + self_need and consumer_need > best:
                     best = consumer_need
         return best
