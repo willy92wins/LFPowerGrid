@@ -3,12 +3,14 @@ from pathlib import Path
 import json
 import sys
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from graph_reference import Oracle, load_graph
+import graph_reference.oracle as oracle_mod
 from graph_reference.model import Edge, Graph, Node
 
 FIX = HERE / "graph_reference" / "fixtures"
@@ -307,6 +309,78 @@ class ExtraNegatives(unittest.TestCase):
         self.assertIn("over_allocation", [v.rule for v in report.violations])
         self.assertIn("feasible_but_underfed", [v.rule for v in report.violations])
 
+
+
+class ReachabilityReuse(unittest.TestCase):
+    @staticmethod
+    def branch_graph(graph_cls=Graph):
+        g = graph_cls()
+        for n in [
+            Node("src", "SOURCE", available=100),
+            Node("bat", "PASSTHROUGH", pass_limit=100, self_consumption=5),
+            Node("gate", "PASSTHROUGH", pass_limit=100, gate_closed=True),
+            Node("a", "CONSUMER", hard_demand=10),
+            Node("b", "CONSUMER", hard_demand=20),
+            Node("blocked", "CONSUMER", hard_demand=40),
+            Node("cut", "CONSUMER", hard_demand=30),
+        ]:
+            g.nodes[n.id] = n
+        for e in [
+            Edge("src_bat", "src", "bat"), Edge("bat_a", "bat", "a"),
+            Edge("bat_b", "bat", "b"), Edge("bat_gate", "bat", "gate"),
+            Edge("gate_blocked", "gate", "blocked"),
+            Edge("bat_cut", "bat", "cut", enabled=False),
+        ]:
+            g.edges[e.id] = e
+        return g
+
+    def test_exact_graph_reuses_reach_for_all_subsets(self):
+        g = self.branch_graph()
+        with patch.object(oracle_mod, "reachable_ids", wraps=oracle_mod.reachable_ids) as counted:
+            self.assertAlmostEqual(Oracle().max_hard_servable(g), 30.0, places=6)
+        self.assertEqual(counted.call_count, 3)
+
+    def test_exact_graph_single_consumer_keeps_fresh_reach(self):
+        g = Graph()
+        g.nodes["src"] = Node("src", "SOURCE", available=100)
+        g.nodes["only"] = Node("only", "CONSUMER", hard_demand=10)
+        g.edges["e"] = Edge("e", "src", "only")
+        with patch.object(oracle_mod, "reachable_ids", wraps=oracle_mod.reachable_ids) as counted:
+            self.assertAlmostEqual(Oracle().max_hard_servable(g), 10.0, places=6)
+        self.assertEqual(counted.call_count, 4)
+
+    def test_graph_subclass_keeps_per_build_reach(self):
+        class SubGraph(Graph):
+            pass
+
+        g = self.branch_graph(SubGraph)
+        with patch.object(oracle_mod, "reachable_ids", wraps=oracle_mod.reachable_ids) as counted:
+            self.assertAlmostEqual(Oracle().max_hard_servable(g), 30.0, places=6)
+        self.assertEqual(counted.call_count, 6)
+
+    def test_mutation_between_calls_is_recomputed(self):
+        g = self.branch_graph()
+        oracle = Oracle()
+        with patch.object(oracle_mod, "reachable_ids", wraps=oracle_mod.reachable_ids) as counted:
+            self.assertAlmostEqual(oracle.max_hard_servable(g), 30.0, places=6)
+            self.assertEqual(counted.call_count, 3)
+            g.edges["bat_cut"].enabled = True
+            self.assertAlmostEqual(oracle.max_hard_servable(g), 60.0, places=6)
+        self.assertEqual(counted.call_count, 6)
+
+    def test_consumer_cap_limit_and_precheck_unchanged(self):
+        g = Graph()
+        g.nodes["src"] = Node("src", "SOURCE", available=13)
+        for i in range(13):
+            cid = "c%s" % i
+            g.nodes[cid] = Node(cid, "CONSUMER", hard_demand=1)
+            g.edges["e%s" % i] = Edge("e%s" % i, "src", cid)
+        with patch.object(oracle_mod, "reachable_ids", wraps=oracle_mod.reachable_ids) as counted:
+            with self.assertRaises(ValueError) as ctx:
+                Oracle().max_hard_servable(g)
+        self.assertEqual(str(ctx.exception),
+                         "max_hard_servable exhaustive search capped at 12 reachable consumers, got 13")
+        self.assertEqual(counted.call_count, 1)
 
 if __name__ == "__main__":
     unittest.main()
