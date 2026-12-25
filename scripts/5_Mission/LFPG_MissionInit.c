@@ -412,7 +412,7 @@ modded class MissionGameplay
             laserR.MaintenanceTick(timeslice);
         }
 
-        bool cableProducerActive = (renderer && renderer.HasRenderableWires());
+        bool cableProducerActive = (renderer && renderer.HasRenderableWires() && !LFPG_Cable3D.Is3D());
         bool laserProducerActive = (laserR && laserR.HasActiveBeams());
         bool canvasProducerActive = (!skipCameraOps && (cableProducerActive || laserProducerActive || isActive));
 
