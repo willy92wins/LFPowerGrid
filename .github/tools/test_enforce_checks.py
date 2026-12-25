@@ -40,6 +40,46 @@ def run_on(files):
         return proc.returncode, proc.stdout
 
 
+class BranchPathCache(unittest.TestCase):
+    def test_non_directive_lines_do_not_repeat_path_classification(self):
+        import enforce_checks as checker
+        from unittest.mock import patch
+
+        def measure(body):
+            code = "#ifdef A\n" + body + "\n#else\n" + body + "\n#endif\n"
+            with patch.object(checker, "_is_literal", wraps=checker._is_literal) as spy:
+                paths = checker.branch_at_line(code)
+            self.assertEqual(len(paths), len(code.split("\n")))
+            return paths, spy.call_count
+
+        short, short_calls = measure("body")
+        long, long_calls = measure("\n".join(["body"] * 100))
+        positive = (("A", True),)
+        negative = (("A", False),)
+        for line in range(1, 102):
+            self.assertEqual(long[line], (positive, positive))
+        for line in range(102, 203):
+            self.assertEqual(long[line], (negative, negative))
+        self.assertEqual(long[203], ((), ()))
+        self.assertEqual(long[204], ((), ()))
+        self.assertGreater(short_calls, 0)
+        self.assertEqual(long_calls, short_calls)
+
+    def test_cached_paths_preserve_sentinels_and_reset_between_calls(self):
+        import enforce_checks as checker
+
+        paths = checker.branch_at_line(
+            "#ifdef A\n#elif defined(A)\nbody\nbody2\n#endif\n"
+        )
+        for line in (2, 3, 4):
+            self.assertIs(paths[line][0][-1], checker._IMPOSSIBLE_ARM)
+            self.assertEqual(paths[line], paths[2])
+        self.assertEqual(paths[5], ((), ()))
+        self.assertEqual(paths[6], ((), ()))
+        self.assertEqual(checker.branch_at_line("plain"), {1: ((), ())})
+        self.assertEqual(checker.branch_at_line(""), {1: ((), ())})
+
+
 class DetectsDefects(unittest.TestCase):
     def assert_fires(self, code, files):
         rc, out = run_on(files)

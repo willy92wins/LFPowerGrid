@@ -174,6 +174,8 @@ def branch_at_line(code):
     # an unsupported expression, its branch must retain the old treatment.
     known = []
     out = {}
+    # Only matched directives change the immutable branch result.
+    cached = ((), ())
     for lineno, line in enumerate(lines, 1):
         m = PREPROC.match(line)
         if m:
@@ -207,6 +209,9 @@ def branch_at_line(code):
             elif kind == "endif" and path:
                 path.pop()
                 known.pop()
+        else:
+            out[lineno] = cached
+            continue
 
         active = []
         stable = set()
@@ -231,7 +236,8 @@ def branch_at_line(code):
         if any(_negate(term) in stable for term in elif_terms):
             active.append(_IMPOSSIBLE_ARM)
         legacy_key = tuple(item for item in path if item is not _OPAQUE_IF)
-        out[lineno] = tuple(active), legacy_key
+        cached = (tuple(active), legacy_key)
+        out[lineno] = cached
     return out
 
 
