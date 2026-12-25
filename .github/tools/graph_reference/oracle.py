@@ -15,6 +15,8 @@ from itertools import combinations
 
 from .model import Edge, Graph, Node
 
+_STOCK_GRAPH_OUTGOING = Graph.__dict__["outgoing"]
+
 EPS = 1e-6
 SUPER_SRC = "__super_src__"
 SUPER_SNK = "__super_snk__"
@@ -216,6 +218,8 @@ class Oracle:
                 out.append(n)
         return out
 
+    _stock_reachable_consumers = reachable_consumers
+
     def reachable_hard_demand(self, graph: Graph) -> float:
         reach = reachable_ids(graph)
         total = 0.0
@@ -247,7 +251,15 @@ class Oracle:
         best = 0.0
         n = len(consumers)
         reach = reachable_ids(graph) if type(graph) is Graph and n > 1 else None
-        plain = type(self) is Oracle and type(graph) is Graph
+        plain = (
+            n > 0
+            and type(self) is Oracle
+            and type(graph) is Graph
+            and "reachable_consumers" not in self.__dict__
+            and Oracle.__dict__.get("reachable_consumers")
+            is Oracle.__dict__.get("_stock_reachable_consumers")
+            and type(consumers) is list
+        )
         if plain:
             try:
                 inf = float("inf")
@@ -257,6 +269,7 @@ class Oracle:
                     type(nodes) is dict
                     and type(edges) is dict
                     and "outgoing" not in graph.__dict__
+                    and Graph.__dict__.get("outgoing") is _STOCK_GRAPH_OUTGOING
                 )
                 if plain:
                     for key, node in nodes.items():
@@ -265,6 +278,7 @@ class Oracle:
                             break
                         if (
                             type(node.id) is not str
+                            or key != node.id
                             or type(node.type) is not str
                             or node.type not in (
                                 "SOURCE",
@@ -280,28 +294,33 @@ class Oracle:
                             node.available,
                             node.pass_limit,
                             node.hard_demand,
-                            node.soft_demand,
-                            node.soft_fraction,
                             node.self_consumption,
                             node.virtual_generation,
                         ):
                             if (
-                                type(value) not in (int, float)
-                                or not (value >= 0.0)
-                                or value == inf
+                                type(value) is not int
+                                and type(value) is not float
                             ):
+                                plain = False
+                                break
+                            if not (value >= 0.0):
+                                plain = False
+                                break
+                            if (
+                                type(value) is int
+                                and value.bit_length() > 1023
+                            ) or value == inf:
                                 plain = False
                                 break
                         if not plain:
                             break
                 if plain:
-                    for key, edge in edges.items():
-                        if type(key) is not str or type(edge) is not Edge:
+                    for edge in edges.values():
+                        if type(edge) is not Edge:
                             plain = False
                             break
                         if (
-                            type(edge.id) is not str
-                            or type(edge.src) is not str
+                            type(edge.src) is not str
                             or type(edge.dst) is not str
                             or type(edge.enabled) is not bool
                         ):
@@ -309,15 +328,25 @@ class Oracle:
                             break
                         capacity = edge.capacity
                         if (
-                            type(capacity) not in (int, float)
-                            or not (capacity >= 0.0)
-                            or capacity == inf
+                            type(capacity) is not int
+                            and type(capacity) is not float
                         ):
+                            plain = False
+                            break
+                        if not (capacity >= 0.0):
+                            plain = False
+                            break
+                        if (
+                            type(capacity) is int
+                            and capacity.bit_length() > 1023
+                        ) or capacity == inf:
                             plain = False
                             break
                 if plain:
                     plain = all(
-                        type(c) is Node and nodes.get(c.id) is c
+                        type(c) is Node
+                        and type(c.id) is str
+                        and nodes.get(c.id) is c
                         for c in consumers
                     )
             except Exception:

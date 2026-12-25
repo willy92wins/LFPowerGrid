@@ -381,6 +381,164 @@ class MaxHardServableFastPath(unittest.TestCase):
         )
         self.assertTrue(calls)
 
+    def test_class_and_instance_outgoing_hooks_fall_back(self):
+        original = Graph.outgoing
+        calls = []
+
+        def hooked(self, nid):
+            calls.append(nid)
+            return original(self, nid)
+
+        with patch.object(Graph, "outgoing", hooked):
+            hooked_result = Oracle().max_hard_servable(
+                _fast_star_graph([10, 10], 15)
+            )
+        independent = _fast_star_graph([10, 10], 15)
+        self.assertAlmostEqual(
+            hooked_result,
+            _exhaustive_max_hard_servable(Oracle(), independent),
+            places=6,
+        )
+        self.assertTrue(calls)
+
+        g = _fast_star_graph([10, 10], 15)
+        base_outgoing = g.outgoing
+        instance_calls = []
+
+        def outgoing(nid):
+            instance_calls.append(nid)
+            return base_outgoing(nid)
+
+        g.outgoing = outgoing
+        self.assertAlmostEqual(
+            Oracle().max_hard_servable(g),
+            _exhaustive_max_hard_servable(
+                Oracle(), _fast_star_graph([10, 10], 15)
+            ),
+            places=6,
+        )
+        self.assertTrue(instance_calls)
+
+    def test_class_outgoing_hook_exception_is_not_skipped(self):
+        g = _fast_star_graph([0], 10)
+        original = Graph.outgoing
+        src_calls = []
+
+        def hooked(self, nid):
+            if nid == "src":
+                src_calls.append(nid)
+                if len(src_calls) >= 4:
+                    raise RuntimeError("later reachability")
+            return original(self, nid)
+
+        with patch.object(Graph, "outgoing", hooked):
+            with self.assertRaises(RuntimeError):
+                Oracle().max_hard_servable(g)
+
+    def test_custom_reachable_consumers_iterables_preserve_errors(self):
+        class ExplodingOnce:
+            def __init__(self, items):
+                self.items = items
+                self.used = False
+
+            def __len__(self):
+                return len(self.items)
+
+            def __iter__(self):
+                if not self.used:
+                    self.used = True
+                    raise RuntimeError("first iteration")
+                return iter(self.items)
+
+        stock = Oracle.reachable_consumers
+
+        def exploding_class(self, graph):
+            return ExplodingOnce(list(stock(self, graph)))
+
+        g = _fast_star_graph([10], 10)
+        with patch.object(Oracle, "reachable_consumers", exploding_class):
+            with self.assertRaises(RuntimeError):
+                Oracle().max_hard_servable(g)
+
+        g = _fast_star_graph([10], 10)
+        oracle = Oracle()
+        oracle.reachable_consumers = lambda graph: ExplodingOnce(
+            list(stock(oracle, g))
+        )
+        with self.assertRaises(RuntimeError):
+            oracle.max_hard_servable(g)
+
+    def test_node_key_alias_forces_full_search(self):
+        oracle = Oracle()
+        g = _fast_star_graph([10, 10], 10)
+        g.nodes["alias"] = Node("other", "PASSTHROUGH")
+        independent = _fast_star_graph([10, 10], 10)
+        independent.nodes["alias"] = Node("other", "PASSTHROUGH")
+        with patch.object(
+            oracle_mod,
+            "_build_hard_residual",
+            wraps=oracle_mod._build_hard_residual,
+        ) as build:
+            got = oracle.max_hard_servable(g)
+            self.assertEqual(build.call_count, 4)
+        self.assertAlmostEqual(
+            got,
+            _exhaustive_max_hard_servable(Oracle(), independent),
+            places=6,
+        )
+
+    def test_numeric_type_identity_and_irrelevant_fields(self):
+        equality_calls = []
+
+        class NoCompareMeta(type):
+            def __eq__(cls, other):
+                if other is int or other is float:
+                    equality_calls.append(other)
+                    raise AssertionError("type equality used")
+                return cls is other
+
+            __hash__ = type.__hash__
+
+        class OddNumber(metaclass=NoCompareMeta):
+            pass
+
+        g = _fast_star_graph([OddNumber(), 10], 10)
+        with self.assertRaises(TypeError):
+            Oracle().max_hard_servable(g)
+        self.assertEqual(equality_calls, [])
+
+        g = _fast_star_graph([10, 10], 10)
+        g.nodes["src"].soft_demand = OddNumber()
+        g.nodes["src"].soft_fraction = OddNumber()
+        g.edges["e0"].id = OddNumber()
+        with patch.object(
+            oracle_mod,
+            "_build_hard_residual",
+            wraps=oracle_mod._build_hard_residual,
+        ) as build:
+            self.assertEqual(Oracle().max_hard_servable(g), 10.0)
+            self.assertEqual(build.call_count, 3)
+        self.assertEqual(equality_calls, [])
+
+    def test_large_int_overflow_and_empty_graph_work(self):
+        g = Graph()
+        g.nodes["src"] = Node("src", "SOURCE", available=10 ** 400)
+        with self.assertRaises(OverflowError):
+            Oracle().max_hard_servable(g)
+
+        g = _fast_star_graph([10 ** 400, 10], 10)
+        with self.assertRaises(OverflowError):
+            Oracle().max_hard_servable(g)
+
+        g = _fast_star_graph([], 10)
+        with patch.object(
+            oracle_mod,
+            "_build_hard_residual",
+            wraps=oracle_mod._build_hard_residual,
+        ) as build:
+            self.assertEqual(Oracle().max_hard_servable(g), 0.0)
+            self.assertEqual(build.call_count, 1)
+
 
 class FixtureExpectations(unittest.TestCase):
     def test_every_fixture_matches_hand_calc_expected(self):
