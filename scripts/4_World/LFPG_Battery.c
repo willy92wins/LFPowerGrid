@@ -70,6 +70,11 @@ class LFPG_BatteryBase : LFPG_WireOwnerBase
     protected int   m_StoredEnergyX10  = 0;
     protected int   m_ChargeRateX10    = 0;
 
+    #ifndef SERVER
+    // Client-only: paint every selection on first sync, even for an empty battery.
+    protected int m_LastLitCount = -1;
+    #endif
+
     // ---- Battery state (persisted, not SyncVars) ----
 	// Authoritative float; the X10 SyncVar is only a client display snapshot.
 	protected float m_StoredEnergy = 0.0;
@@ -597,6 +602,21 @@ class LFPG_BatteryBase : LFPG_WireOwnerBase
         SetSynchDirty();
     }
 
+    #ifndef SERVER
+    // True only while LED 0 still carries our green. The count alone is not enough:
+    // right after a battery streams in, the engine puts the config materials back.
+    // An empty battery has no green to find, so it is painted on every sync.
+    protected bool LFPG_AreLEDsPainted(int numLit)
+    {
+        if (numLit != m_LastLitCount)
+            return false;
+
+        string greenTag = "led_green";
+        string firstLed = GetObjectMaterial(0);
+        return firstLed.IndexOf(greenTag) >= 0;
+    }
+    #endif
+
     // Virtual hook for tier LED updates (client only).
     // Base no-op: subclasses override for their LED patterns.
     void LFPG_UpdateLEDs()
@@ -690,6 +710,9 @@ class LFPG_BatteryMedium : LFPG_BatteryBase
             numLit = LFPG_BAT_MED_LED_COUNT;
         }
 
+        if (LFPG_AreLEDsPainted(numLit))
+            return;
+
         int i = 0;
         for (i = 0; i < LFPG_BAT_MED_LED_COUNT; i = i + 1)
         {
@@ -702,6 +725,7 @@ class LFPG_BatteryMedium : LFPG_BatteryBase
                 SetObjectMaterial(i, LFPG_BAT_MED_LED_OFF);
             }
         }
+        m_LastLitCount = numLit;
         #endif
     }
 };
@@ -792,6 +816,9 @@ class LFPG_BatteryLarge : LFPG_BatteryBase
             numLit = LFPG_BAT_LRG_LED_COUNT;
         }
 
+        if (LFPG_AreLEDsPainted(numLit))
+            return;
+
         int i = 0;
         for (i = 0; i < LFPG_BAT_LRG_LED_COUNT; i = i + 1)
         {
@@ -804,6 +831,7 @@ class LFPG_BatteryLarge : LFPG_BatteryBase
                 SetObjectMaterial(i, LFPG_BAT_LRG_LED_OFF);
             }
         }
+        m_LastLitCount = numLit;
         #endif
     }
 };
