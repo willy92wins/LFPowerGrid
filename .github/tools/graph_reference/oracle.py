@@ -15,7 +15,48 @@ from itertools import combinations
 
 from .model import Edge, Graph, Node
 
-_STOCK_GRAPH_OUTGOING = Graph.__dict__["outgoing"]
+_MISSING = object()
+_INF = float("inf")
+_NODE_GUARD_ATTRS = (
+    "__getattribute__",
+    "__getattr__",
+    "id",
+    "type",
+    "available",
+    "pass_limit",
+    "hard_demand",
+    "gate_closed",
+    "self_consumption",
+    "virtual_generation",
+)
+_EDGE_GUARD_ATTRS = (
+    "__getattribute__",
+    "__getattr__",
+    "src",
+    "dst",
+    "enabled",
+    "capacity",
+)
+_GRAPH_GUARD_ATTRS = (
+    "__getattribute__",
+    "__getattr__",
+    "nodes",
+    "edges",
+    "outgoing",
+)
+
+
+def _class_snapshot(cls, names):
+    d = cls.__dict__
+    return cls, tuple((name, d.get(name, _MISSING)) for name in names)
+
+
+def _plain_amount(value) -> bool:
+    if type(value) is int:
+        return 0 <= value and value.bit_length() <= 1023
+    if type(value) is float:
+        return value >= 0.0 and value != _INF
+    return False
 
 EPS = 1e-6
 SUPER_SRC = "__super_src__"
@@ -218,8 +259,6 @@ class Oracle:
                 out.append(n)
         return out
 
-    _stock_reachable_consumers = reachable_consumers
-
     def reachable_hard_demand(self, graph: Graph) -> float:
         reach = reachable_ids(graph)
         total = 0.0
@@ -255,22 +294,17 @@ class Oracle:
             n > 0
             and type(self) is Oracle
             and type(graph) is Graph
-            and "reachable_consumers" not in self.__dict__
-            and Oracle.__dict__.get("reachable_consumers")
-            is Oracle.__dict__.get("_stock_reachable_consumers")
             and type(consumers) is list
+            and _plain_amount(self_need)
+            and _stock_classes_ok()
+            and "reachable_consumers" not in self.__dict__
         )
         if plain:
-            try:
-                inf = float("inf")
+            plain = "outgoing" not in graph.__dict__
+            if plain:
                 nodes = graph.nodes
                 edges = graph.edges
-                plain = (
-                    type(nodes) is dict
-                    and type(edges) is dict
-                    and "outgoing" not in graph.__dict__
-                    and Graph.__dict__.get("outgoing") is _STOCK_GRAPH_OUTGOING
-                )
+                plain = type(nodes) is dict and type(edges) is dict
                 if plain:
                     for key, node in nodes.items():
                         if type(key) is not str or type(node) is not Node:
@@ -297,19 +331,7 @@ class Oracle:
                             node.self_consumption,
                             node.virtual_generation,
                         ):
-                            if (
-                                type(value) is not int
-                                and type(value) is not float
-                            ):
-                                plain = False
-                                break
-                            if not (value >= 0.0):
-                                plain = False
-                                break
-                            if (
-                                type(value) is int
-                                and value.bit_length() > 1023
-                            ) or value == inf:
+                            if not _plain_amount(value):
                                 plain = False
                                 break
                         if not plain:
@@ -327,19 +349,7 @@ class Oracle:
                             plain = False
                             break
                         capacity = edge.capacity
-                        if (
-                            type(capacity) is not int
-                            and type(capacity) is not float
-                        ):
-                            plain = False
-                            break
-                        if not (capacity >= 0.0):
-                            plain = False
-                            break
-                        if (
-                            type(capacity) is int
-                            and capacity.bit_length() > 1023
-                        ) or capacity == inf:
+                        if not _plain_amount(capacity):
                             plain = False
                             break
                 if plain:
@@ -349,8 +359,6 @@ class Oracle:
                         and nodes.get(c.id) is c
                         for c in consumers
                     )
-            except Exception:
-                plain = False
         for k in range(0, n + 1):
             for combo in combinations(consumers, k):
                 ids: set[str] = set()
@@ -507,3 +515,27 @@ class Oracle:
                 % unmet_hard,
             )
         return report
+
+
+_STOCK_CLASSES = (
+    _class_snapshot(Node, _NODE_GUARD_ATTRS),
+    _class_snapshot(Edge, _EDGE_GUARD_ATTRS),
+    _class_snapshot(Graph, _GRAPH_GUARD_ATTRS),
+    _class_snapshot(
+        Oracle,
+        (
+            "__getattribute__",
+            "__getattr__",
+            "reachable_consumers",
+        ),
+    ),
+)
+
+
+def _stock_classes_ok() -> bool:
+    for cls, attrs in _STOCK_CLASSES:
+        d = cls.__dict__
+        for name, value in attrs:
+            if d.get(name, _MISSING) is not value:
+                return False
+    return True

@@ -435,6 +435,73 @@ class MaxHardServableFastPath(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 Oracle().max_hard_servable(g)
 
+    def test_class_hook_keeps_existing_multi_consumer_reach_cache(self):
+        g = _fast_star_graph([10, 5], 10)
+        original = Graph.outgoing
+        source_calls = []
+
+        def hooked(graph, nid):
+            if nid == "src":
+                source_calls.append(nid)
+                if len(source_calls) == 4:
+                    raise RuntimeError("unexpected recomputation")
+            return original(graph, nid)
+
+        with patch.object(Graph, "outgoing", hooked):
+            self.assertEqual(Oracle().max_hard_servable(g), 10.0)
+        self.assertEqual(len(source_calls), 3)
+
+    def test_custom_self_need_mutation_is_not_fast_path(self):
+        g = Graph()
+        g.nodes["src"] = Node("src", "SOURCE", available=10)
+        g.nodes["bat"] = Node("bat", "PASSTHROUGH", pass_limit=100)
+        g.nodes["c10"] = Node("c10", "CONSUMER", hard_demand=10)
+        g.nodes["c5"] = Node("c5", "CONSUMER", hard_demand=5)
+        g.edges["e_src"] = Edge("e_src", "src", "bat")
+        g.edges["e_10"] = Edge("e_10", "bat", "c10")
+        g.edges["e_5"] = Edge("e_5", "bat", "c5")
+        bat = g.nodes["bat"]
+
+        class SelfNeed:
+            def __radd__(self, other):
+                bat.self_consumption = 0.0
+                if other in (0, 10):
+                    return self
+                raise RuntimeError("unexpected self-need add")
+
+            def __le__(self, other):
+                return True
+
+        bat.self_consumption = SelfNeed()
+        with self.assertRaises(RuntimeError):
+            Oracle().max_hard_servable(g)
+        self.assertEqual(bat.self_consumption, 0.0)
+
+    def test_edge_capacity_descriptor_is_not_read_by_guard(self):
+        g = _fast_star_graph([10, 10], 10)
+        accesses = []
+
+        def capacity_getter(edge):
+            accesses.append(edge.id)
+            if len(accesses) == 1:
+                raise RuntimeError("first capacity access")
+            return vars(edge)["capacity"]
+
+        with patch.object(Edge, "capacity", property(capacity_getter)):
+            with self.assertRaises(RuntimeError):
+                Oracle().max_hard_servable(g)
+        self.assertEqual(len(accesses), 1)
+
+    def test_quarter_eps_legal_demands_exact_parity(self):
+        oracle = Oracle()
+        demand = 10.0
+        larger = demand + oracle_mod.EPS / 4.0
+        g = _fast_star_graph([demand, larger], larger)
+        got = oracle.max_hard_servable(g)
+        expected = _exhaustive_max_hard_servable(oracle, g)
+        self.assertEqual(got, expected)
+        self.assertEqual(expected, larger)
+
     def test_custom_reachable_consumers_iterables_preserve_errors(self):
         class ExplodingOnce:
             def __init__(self, items):
