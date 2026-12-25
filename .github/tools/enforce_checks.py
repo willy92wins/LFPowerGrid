@@ -165,7 +165,7 @@ def branch_at_line(code):
     lines = code.split("\n")
     redefined = set()
     for line in lines:
-        directive = PREPROC_ANY.match(line)
+        directive = PREPROC_ANY.match(line) if type(line) is not str or "#" in line else None
         if directive and directive.group(1) in ("define", "undef"):
             redefined.add(directive.group(2))
 
@@ -177,7 +177,7 @@ def branch_at_line(code):
     # Only matched directives change the immutable branch result.
     cached = ((), ())
     for lineno, line in enumerate(lines, 1):
-        m = PREPROC.match(line)
+        m = PREPROC.match(line) if type(line) is not str or "#" in line else None
         if m:
             kind, sym = m.group(1), m.group(2)
             if kind == "if":
@@ -254,11 +254,11 @@ def preproc_balance(code):
     redefined = set()
     lines = code.split("\n")
     for line in lines:
-        m = PREPROC_ANY.match(line)
+        m = PREPROC_ANY.match(line) if type(line) is not str or "#" in line else None
         if m and m.group(1) in ("define", "undef"):
             redefined.add(m.group(2))
     for lineno, line in enumerate(lines, 1):
-        m = PREPROC_ANY.match(line)
+        m = PREPROC_ANY.match(line) if type(line) is not str or "#" in line else None
         if not m:
             continue
         kind, sym = m.group(1), m.group(2)
