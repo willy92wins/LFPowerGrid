@@ -82,6 +82,126 @@ class BranchPathCache(unittest.TestCase):
         self.assertEqual(checker.branch_at_line(""), {1: ((), ())})
 
 
+class _PreprocRegexCounter:
+    def __init__(self, pattern):
+        self._pattern = pattern
+        self.calls = 0
+
+    def match(self, line):
+        self.calls += 1
+        return self._pattern.match(line)
+
+
+class _NonExactSplitLine(str):
+    def __contains__(self, item):
+        return False
+
+
+class _NonExactSplitSource(str):
+    def split(self, sep=None, maxsplit=-1):
+        return [_NonExactSplitLine(part)
+                for part in str.split(self, sep, maxsplit)]
+
+
+class PreprocessorMatchGateTests(unittest.TestCase):
+    def test_hashless_lines_skip_regex_and_directives_keep_results(self):
+        import enforce_checks as checker
+        from unittest.mock import patch
+
+        source = "\n".join([
+            "#ifdef A",
+            "plain",
+            "value # not directive",
+            "#define OTHER 1",
+            "#else",
+            "plain else",
+            "#endif",
+            "tail",
+        ])
+        any_pattern = _PreprocRegexCounter(checker.PREPROC_ANY)
+        preproc_pattern = _PreprocRegexCounter(checker.PREPROC)
+        with patch.object(checker, "PREPROC_ANY", any_pattern):
+            with patch.object(checker, "PREPROC", preproc_pattern):
+                paths = checker.branch_at_line(source)
+        self.assertEqual(any_pattern.calls, 5)
+        self.assertEqual(preproc_pattern.calls, 5)
+        positive = ((("A", True),), (("A", True),))
+        negative = ((("A", False),), (("A", False),))
+        for line in (1, 2, 3, 4):
+            self.assertEqual(paths[line], positive)
+        for line in (5, 6):
+            self.assertEqual(paths[line], negative)
+        self.assertEqual(paths[7], ((), ()))
+        self.assertEqual(paths[8], ((), ()))
+
+        balance_any = _PreprocRegexCounter(checker.PREPROC_ANY)
+        with patch.object(checker, "PREPROC_ANY", balance_any):
+            errors, contra = checker.preproc_balance(source)
+        self.assertEqual(balance_any.calls, 10)
+        self.assertEqual(errors, [])
+        self.assertEqual(contra, [])
+
+    def test_malformed_directives_keep_errors_and_skip_hashless_lines(self):
+        import enforce_checks as checker
+        from unittest.mock import patch
+
+        source = "\n".join([
+            "#else",
+            "#ifdef A",
+            "#ifndef A",
+            "#else",
+            "#elif defined(A)",
+            "#endif",
+            "#endif",
+            "#endif",
+            "#ifndef B",
+            "plain",
+        ])
+        any_pattern = _PreprocRegexCounter(checker.PREPROC_ANY)
+        with patch.object(checker, "PREPROC_ANY", any_pattern):
+            errors, contra = checker.preproc_balance(source)
+        self.assertEqual(any_pattern.calls, 18)
+        self.assertEqual(errors, [
+            (1, "#else with no open #if*"),
+            (5, "#elif after #else in the same conditional block"),
+            (8, "#endif with no open #if*"),
+            (9, "#ifndef B not closed before end of file"),
+        ])
+        self.assertEqual(contra, [
+            (3, "#ifndef A inside #ifdef A at line 2"),
+        ])
+
+    def test_nonexact_split_lines_use_matcher_fallback(self):
+        import enforce_checks as checker
+        from unittest.mock import patch
+
+        source = _NonExactSplitSource("#ifdef A\nbody\n#endif")
+        split_lines = source.split("\n")
+        self.assertTrue(all(type(line) is not str for line in split_lines))
+        self.assertFalse("#" in split_lines[0])
+
+        any_pattern = _PreprocRegexCounter(checker.PREPROC_ANY)
+        preproc_pattern = _PreprocRegexCounter(checker.PREPROC)
+        with patch.object(checker, "PREPROC_ANY", any_pattern):
+            with patch.object(checker, "PREPROC", preproc_pattern):
+                paths = checker.branch_at_line(source)
+        self.assertEqual(any_pattern.calls, 3)
+        self.assertEqual(preproc_pattern.calls, 3)
+        positive = ((("A", True),), (("A", True),))
+        self.assertEqual(paths, {
+            1: positive,
+            2: positive,
+            3: ((), ()),
+        })
+
+        balance_any = _PreprocRegexCounter(checker.PREPROC_ANY)
+        with patch.object(checker, "PREPROC_ANY", balance_any):
+            errors, contra = checker.preproc_balance(source)
+        self.assertEqual(balance_any.calls, 6)
+        self.assertEqual(errors, [])
+        self.assertEqual(contra, [])
+
+
 class DetectsDefects(unittest.TestCase):
     def assert_fires(self, code, files):
         rc, out = run_on(files)
