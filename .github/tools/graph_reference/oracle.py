@@ -13,7 +13,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from itertools import combinations
 
-from .model import Graph, Node
+from .model import Edge, Graph, Node
 
 EPS = 1e-6
 SUPER_SRC = "__super_src__"
@@ -247,6 +247,81 @@ class Oracle:
         best = 0.0
         n = len(consumers)
         reach = reachable_ids(graph) if type(graph) is Graph and n > 1 else None
+        plain = type(self) is Oracle and type(graph) is Graph
+        if plain:
+            try:
+                inf = float("inf")
+                nodes = graph.nodes
+                edges = graph.edges
+                plain = (
+                    type(nodes) is dict
+                    and type(edges) is dict
+                    and "outgoing" not in graph.__dict__
+                )
+                if plain:
+                    for key, node in nodes.items():
+                        if type(key) is not str or type(node) is not Node:
+                            plain = False
+                            break
+                        if (
+                            type(node.id) is not str
+                            or type(node.type) is not str
+                            or node.type not in (
+                                "SOURCE",
+                                "PASSTHROUGH",
+                                "CONSUMER",
+                                "CAMERA",
+                            )
+                            or type(node.gate_closed) is not bool
+                        ):
+                            plain = False
+                            break
+                        for value in (
+                            node.available,
+                            node.pass_limit,
+                            node.hard_demand,
+                            node.soft_demand,
+                            node.soft_fraction,
+                            node.self_consumption,
+                            node.virtual_generation,
+                        ):
+                            if (
+                                type(value) not in (int, float)
+                                or not (value >= 0.0)
+                                or value == inf
+                            ):
+                                plain = False
+                                break
+                        if not plain:
+                            break
+                if plain:
+                    for key, edge in edges.items():
+                        if type(key) is not str or type(edge) is not Edge:
+                            plain = False
+                            break
+                        if (
+                            type(edge.id) is not str
+                            or type(edge.src) is not str
+                            or type(edge.dst) is not str
+                            or type(edge.enabled) is not bool
+                        ):
+                            plain = False
+                            break
+                        capacity = edge.capacity
+                        if (
+                            type(capacity) not in (int, float)
+                            or not (capacity >= 0.0)
+                            or capacity == inf
+                        ):
+                            plain = False
+                            break
+                if plain:
+                    plain = all(
+                        type(c) is Node and nodes.get(c.id) is c
+                        for c in consumers
+                    )
+            except Exception:
+                plain = False
         for k in range(0, n + 1):
             for combo in combinations(consumers, k):
                 ids: set[str] = set()
@@ -254,6 +329,8 @@ class Oracle:
                 for c in combo:
                     ids.add(c.id)
                     consumer_need = consumer_need + c.hard_demand
+                if plain and k > 0 and consumer_need <= best:
+                    continue
                 flow = _build_hard_residual(graph, ids, reach).max_flow(
                     SUPER_SRC, SUPER_SNK
                 )

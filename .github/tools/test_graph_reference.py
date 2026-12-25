@@ -188,6 +188,200 @@ class H5ForcedSharedSource(unittest.TestCase):
         self.assertIn("l1", [v.where for v in report.violations if v.rule == "hard_unmet"])
 
 
+def _fast_star_graph(demands, available):
+    g = Graph()
+    g.nodes["src"] = Node("src", "SOURCE", available=available)
+    for index, demand in enumerate(demands):
+        nid = "c%d" % index
+        g.nodes[nid] = Node(nid, "CONSUMER", hard_demand=demand)
+        eid = "e%d" % index
+        g.edges[eid] = Edge(eid, "src", nid, capacity=available)
+    return g
+
+
+def _exhaustive_max_hard_servable(oracle, graph):
+    from itertools import combinations
+
+    consumers = oracle.reachable_consumers(graph)
+    if len(consumers) > oracle_mod.MAX_BINARY_CONSUMERS:
+        raise ValueError(
+            "max_hard_servable exhaustive search capped at %s reachable consumers, got %s"
+            % (oracle_mod.MAX_BINARY_CONSUMERS, len(consumers))
+        )
+    self_need = oracle._reachable_self_need(graph)
+    best = 0.0
+    n = len(consumers)
+    reach = oracle_mod.reachable_ids(graph) if type(graph) is Graph and n > 1 else None
+    for k in range(0, n + 1):
+        for combo in combinations(consumers, k):
+            ids = set()
+            consumer_need = 0.0
+            for c in combo:
+                ids.add(c.id)
+                consumer_need = consumer_need + c.hard_demand
+            flow = oracle_mod._build_hard_residual(graph, ids, reach).max_flow(
+                oracle_mod.SUPER_SRC, oracle_mod.SUPER_SNK
+            )
+            if flow + oracle_mod.EPS >= consumer_need + self_need and consumer_need > best:
+                best = consumer_need
+    return best
+
+
+class MaxHardServableFastPath(unittest.TestCase):
+    def test_dominated_subsets_reduce_flow_work(self):
+        g = _fast_star_graph([10, 10, 10, 10], 100)
+        oracle = Oracle()
+        with patch.object(
+            oracle_mod,
+            "_build_hard_residual",
+            wraps=oracle_mod._build_hard_residual,
+        ) as build:
+            self.assertAlmostEqual(oracle.max_hard_servable(g), 40.0, places=6)
+            self.assertEqual(build.call_count, 5)
+            self.assertLess(build.call_count, 2 ** 4)
+
+    def test_k0_is_always_evaluated(self):
+        g = _fast_star_graph([0], 10)
+        oracle = Oracle()
+        with patch.object(
+            oracle_mod,
+            "_build_hard_residual",
+            wraps=oracle_mod._build_hard_residual,
+        ) as build:
+            self.assertEqual(oracle.max_hard_servable(g), 0.0)
+            self.assertEqual(build.call_count, 1)
+
+    def test_parity_equal_and_heterogeneous_demand(self):
+        oracle = Oracle()
+        for demands, available in [
+            ([10, 10, 10, 10], 100),
+            ([10, 25, 15], 30),
+            ([12, 12, 12], 24),
+            ([7, 3, 11, 13], 25),
+        ]:
+            with self.subTest(demands=demands, available=available):
+                g = _fast_star_graph(demands, available)
+                self.assertAlmostEqual(
+                    oracle.max_hard_servable(g),
+                    _exhaustive_max_hard_servable(oracle, g),
+                    places=6,
+                )
+
+    def test_tie_keeps_first_feasible_best(self):
+        oracle = Oracle()
+        g = _fast_star_graph([10, 10], 10)
+        self.assertAlmostEqual(oracle.max_hard_servable(g), 10.0, places=6)
+        self.assertAlmostEqual(
+            oracle.max_hard_servable(g),
+            _exhaustive_max_hard_servable(oracle, g),
+            places=6,
+        )
+
+    def test_low_capacity_evaluates_all_contenders(self):
+        oracle = Oracle()
+        g = _fast_star_graph([10, 10, 10], 5)
+        with patch.object(
+            oracle_mod,
+            "_build_hard_residual",
+            wraps=oracle_mod._build_hard_residual,
+        ) as build:
+            self.assertEqual(oracle.max_hard_servable(g), 0.0)
+            self.assertEqual(build.call_count, 2 ** 3)
+        self.assertEqual(
+            oracle.max_hard_servable(g),
+            _exhaustive_max_hard_servable(oracle, g),
+        )
+
+    def test_repeated_calls_and_mutation_are_fresh(self):
+        oracle = Oracle()
+        g = _fast_star_graph([10, 20], 25)
+        self.assertAlmostEqual(oracle.max_hard_servable(g), 20.0, places=6)
+        self.assertAlmostEqual(oracle.max_hard_servable(g), 20.0, places=6)
+        g.nodes["c0"].hard_demand = 5
+        self.assertAlmostEqual(oracle.max_hard_servable(g), 25.0, places=6)
+        g.edges["e0"].capacity = 4
+        self.assertAlmostEqual(oracle.max_hard_servable(g), 20.0, places=6)
+        self.assertAlmostEqual(
+            oracle.max_hard_servable(g),
+            _exhaustive_max_hard_servable(oracle, g),
+            places=6,
+        )
+
+    def test_nonfinite_and_unusual_values_match_exhaustive(self):
+        oracle = Oracle()
+        g = _fast_star_graph([float("nan"), 10], 10)
+        self.assertAlmostEqual(
+            oracle.max_hard_servable(g),
+            _exhaustive_max_hard_servable(oracle, g),
+            places=6,
+        )
+
+        g = _fast_star_graph([10, 10], 10)
+        g.nodes["src"].available = float("inf")
+        self.assertAlmostEqual(
+            oracle.max_hard_servable(g),
+            _exhaustive_max_hard_servable(oracle, g),
+            places=6,
+        )
+
+        class ScaledFloat(float):
+            pass
+
+        g = _fast_star_graph([ScaledFloat(10.0), ScaledFloat(15.0)], 25)
+        self.assertAlmostEqual(
+            oracle.max_hard_servable(g),
+            _exhaustive_max_hard_servable(oracle, g),
+            places=6,
+        )
+
+        class NodeSubclass(Node):
+            pass
+
+        g = _fast_star_graph([10, 10], 10)
+        normal = g.nodes["c0"]
+        g.nodes["c0"] = NodeSubclass(
+            normal.id,
+            normal.type,
+            hard_demand=normal.hard_demand,
+        )
+        g.edges["e0"].dst = normal.id
+        self.assertAlmostEqual(
+            oracle.max_hard_servable(g),
+            _exhaustive_max_hard_servable(oracle, g),
+            places=6,
+        )
+
+    def test_custom_containers_and_graph_hooks_match_exhaustive(self):
+        oracle = Oracle()
+
+        class DictSubclass(dict):
+            pass
+
+        g = _fast_star_graph([10, 20], 25)
+        g.nodes = DictSubclass(g.nodes)
+        self.assertAlmostEqual(
+            oracle.max_hard_servable(g),
+            _exhaustive_max_hard_servable(oracle, g),
+            places=6,
+        )
+
+        g = _fast_star_graph([10, 20], 25)
+        base_outgoing = g.outgoing
+        calls = []
+
+        def outgoing(nid):
+            calls.append(nid)
+            return base_outgoing(nid)
+
+        g.outgoing = outgoing
+        self.assertAlmostEqual(
+            oracle.max_hard_servable(g),
+            _exhaustive_max_hard_servable(oracle, g),
+            places=6,
+        )
+        self.assertTrue(calls)
+
+
 class FixtureExpectations(unittest.TestCase):
     def test_every_fixture_matches_hand_calc_expected(self):
         oracle = Oracle()
