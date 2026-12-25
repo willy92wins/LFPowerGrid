@@ -76,6 +76,8 @@ class BranchPathCache(unittest.TestCase):
             self.assertEqual(paths[line], paths[2])
         self.assertEqual(paths[5], ((), ()))
         self.assertEqual(paths[6], ((), ()))
+        open_paths = checker.branch_at_line("#ifdef A\nbody")
+        self.assertEqual(open_paths[2], ((("A", True),), (("A", True),)))
         self.assertEqual(checker.branch_at_line("plain"), {1: ((), ())})
         self.assertEqual(checker.branch_at_line(""), {1: ((), ())})
 
