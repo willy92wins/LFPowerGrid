@@ -4052,11 +4052,8 @@ class LFPG_CableRenderer
                 // Check: does this wire have built segments?
                 bool hasSegments = m_WireSegments.Contains(wireKey);
 
-                // Check: is this wire already in the retry queue?
-                bool inRetry = m_RetryQueue.Contains(wireKey);
-
                 // If wire has data but no segments and no pending retry → reconcile
-                if (!hasSegments && !inRetry)
+                if (!hasSegments && !m_RetryQueue.Contains(wireKey))
                 {
                     // Re-insert with TARGET_MISSING reason and fresh retryCount.
                     // AddRetry already checks for duplicates (no-op if key exists).
