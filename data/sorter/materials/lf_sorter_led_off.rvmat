@@ -2,12 +2,12 @@
 // Matches vanilla DayZ self-lit pattern (chemlight / christmas_lights).
 // Migrated to BI-canonical DayZ rvmat (Super/Super + 7 stages).
 // Template matches BI DayZ-Samples gorka_normal_g.rvmat.
-ambient[]       = {0.02, 0.02, 0.02, 1};
-diffuse[]       = {0.02, 0.02, 0.02, 1};
+ambient[]       = {1, 1, 1, 1};
+diffuse[]       = {1, 1, 1, 1};
 forcedDiffuse[] = {0, 0, 0, 1};
 emmisive[]      = {0, 0, 0, 1};
-specular[]      = {0.01, 0.01, 0.01, 1};
-specularPower   = 10;
+specular[]      = {0.4, 0.4, 0.4, 1};
+specularPower   = 120;
 PixelShaderID   = "Super";
 VertexShaderID  = "Super";
 class Stage1
@@ -24,7 +24,7 @@ class Stage1
 };
 class Stage2
 {
-	texture = "#(argb,8,8,3)color(0.02,0.02,0.02,1,DT)";
+	texture = "#(argb,8,8,3)color(0.5,0.5,0.5,1,DT)";
 	uvSource = "tex";
 	class uvTransform
 	{
@@ -60,7 +60,7 @@ class Stage4
 };
 class Stage5
 {
-	texture = "#(argb,8,8,3)color(0.01,0.01,0.01,1,SMDI)";
+	texture = "#(argb,8,8,3)color(1,0.5,0.5,1,SMDI)";
 	uvSource = "tex";
 	class uvTransform
 	{
@@ -72,7 +72,7 @@ class Stage5
 };
 class Stage6
 {
-	texture = "#(ai,64,64,1)fresnel(1.53,2.44)";
+	texture = "#(ai,64,64,1)fresnel(1.5,0.01)";
 	uvSource = "none";
 };
 class Stage7
