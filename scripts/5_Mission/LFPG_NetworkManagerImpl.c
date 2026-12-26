@@ -1707,7 +1707,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 rpc.Write(ownerId);
                 rpc.Write(low);
                 rpc.Write(high);
-                rpc.Write(json);
+                LFPG_WireHelper.WriteWireJSONChunked(rpc, json);
                 rpc.Write(snapshotGeneration);
             }
             bool bRpcGuaranteed = true;
@@ -1844,7 +1844,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 rpc.Write(snapshot.m_OwnerDeviceId);
                 rpc.Write(snapshot.m_OwnerLow);
                 rpc.Write(snapshot.m_OwnerHigh);
-                rpc.Write(snapshot.m_JSON);
+                LFPG_WireHelper.WriteWireJSONChunked(rpc, snapshot.m_JSON);
                 rpc.Write(snapshot.m_Generation);
             }
 			rpc.Send(player, LFPG_RPC_CHANNEL, guaranteed, recipient);
@@ -1955,7 +1955,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 for (e = 0; e < entryCount; e = e + 1)
                 {
                     rpc.Write(operations[e]);
-                    rpc.Write(entryJsons[e]);
+                    LFPG_WireHelper.WriteWireJSONChunked(rpc, entryJsons[e]);
                 }
             }
 			rpc.Send(pb, LFPG_RPC_CHANNEL, true, recipient);
@@ -2050,7 +2050,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 rpc.Write(ownerDeviceId);
                 rpc.Write(low);
                 rpc.Write(high);
-                rpc.Write(json);
+                LFPG_WireHelper.WriteWireJSONChunked(rpc, json);
                 rpc.Write(vanillaSnapshotGeneration);
             }
             bool bRpcGuaranteed = true;
@@ -2086,7 +2086,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         rpc.Write(ownerDeviceId);
         rpc.Write(low);
         rpc.Write(high);
-        rpc.Write(json);
+        LFPG_WireHelper.WriteWireJSONChunked(rpc, json);
         rpc.Write(vanillaUnicastGeneration);
         bool bRpcGuaranteed = true;
 		PlayerIdentity recipient = player.GetIdentity();
@@ -2202,7 +2202,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         rpc.Write(devId);
         rpc.Write(low);
         rpc.Write(high);
-        rpc.Write(json);
+        LFPG_WireHelper.WriteWireJSONChunked(rpc, json);
         rpc.Write(generation);
         bool guaranteed = true;
 		if (!m_FullSyncPlayer)
@@ -2372,7 +2372,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         rpc.Write(deviceId);
         rpc.Write(low);
         rpc.Write(high);
-        rpc.Write(json);
+        LFPG_WireHelper.WriteWireJSONChunked(rpc, json);
         rpc.Write(emptyGeneration);
 		PlayerIdentity recipient = player.GetIdentity();
 		if (!recipient)
@@ -2410,7 +2410,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         rpc.Write(ownerId);
         rpc.Write(low);
         rpc.Write(high);
-        rpc.Write(json);
+        LFPG_WireHelper.WriteWireJSONChunked(rpc, json);
         rpc.Write(ownerGeneration);
         bool bRpcGuaranteed = true;
 		PlayerIdentity recipient = player.GetIdentity();

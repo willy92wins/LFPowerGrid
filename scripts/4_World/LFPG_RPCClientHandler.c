@@ -255,7 +255,7 @@ class LFPG_RPCClientHandler
         if (!ctx.Read(ownerDeviceId)) { LFPG_Util.Warn("[CLIENT] SyncOwnerWires: read ownerDeviceId FAIL"); return; }
         if (!ctx.Read(low)) { LFPG_Util.Warn("[CLIENT] SyncOwnerWires: read low FAIL"); return; }
         if (!ctx.Read(high)) { LFPG_Util.Warn("[CLIENT] SyncOwnerWires: read high FAIL"); return; }
-        if (!ctx.Read(json)) { LFPG_Util.Warn("[CLIENT] SyncOwnerWires: read json FAIL"); return; }
+        if (!LFPG_WireHelper.ReadWireJSON(ctx, json)) { LFPG_Util.Warn("[CLIENT] SyncOwnerWires: read json FAIL"); return; }
 
         if (LFPG_LOG_LEVEL >= 2)
         {
@@ -293,7 +293,7 @@ class LFPG_RPCClientHandler
             return;
         if (!ctx.Read(high))
             return;
-        if (!ctx.Read(json))
+        if (!LFPG_WireHelper.ReadWireJSON(ctx, json))
             return;
         if (!ctx.Read(generation))
             return;
@@ -351,7 +351,7 @@ class LFPG_RPCClientHandler
             string wireJson = "";
             if (!ctx.Read(operation))
                 return;
-            if (!ctx.Read(wireJson))
+            if (!LFPG_WireHelper.ReadWireJSON(ctx, wireJson))
                 return;
             operations.Insert(operation);
             wireJsons.Insert(wireJson);

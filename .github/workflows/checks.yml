@@ -79,6 +79,9 @@ jobs:
       - name: Wire JSON chunk transport (offline source slice)
         run: python .github/tools/test_wire_json_chunks.py
 
+      - name: Wire broadcast contract and RPC round trip (offline source slice)
+        run: python .github/tools/test_broadcast_contract.py
+
       - name: Memory Cell Toggle rising-edge (offline source slice)
         run: python .github/tools/test_memorycell_toggle.py
 

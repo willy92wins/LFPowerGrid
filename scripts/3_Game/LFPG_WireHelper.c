@@ -301,6 +301,10 @@ class LFPG_WireHelper
     // clears the wires and re-saves just the marker, so the chunks are lost
     // for good. To roll such a world back, restore a save backup taken BEFORE
     // deploying chunking; reinstalling chunk support later does not recover it.
+    // RPC: ScriptRPC is a ParamsWriteContext too and has the same cap, so every
+    // SYNC_OWNER_WIRES_V2 / SYNC_OWNER_WIRES_DELTA sender and its client handler
+    // use this pair. Keep both sides on it: a plain Write or Read on either one
+    // leaves the client without the cables of any owner over the cap.
     static void WriteWireJSONChunked(ParamsWriteContext ctx, string json)
     {
         int total = json.Length();
