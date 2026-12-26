@@ -1048,9 +1048,6 @@ class CfgVehicles
         physLayer = "item_large";
         slopeTolerance = 0.0;
         yawPitchRollLimit[] = {90, 90, 90};
-        hiddenSelections[] = {"zbytek"};
-        hiddenSelectionsTextures[] = {""};
-        hiddenSelectionsMaterials[] = {""};
     };
 
     // ---- Sorter (placed device, PASSTHROUGH 5 u/s) ----
