@@ -1,12 +1,12 @@
-// LF_PowerGrid - Water Pump T1 material
-// Super shader, 7-stage layout of the vanilla battery charger (same template as heater.rvmat),
-// with the pump own normal and SMDI maps. Base material of every non-hose face of lf_waterpump.p3d.
+// LF_PowerGrid - Water Pump T1 material, every non-hose face of lf_waterpump.p3d.
+// Reflection constants of the vanilla power generator (dz\gear\camping\data\power_generator.rvmat).
+// The SMDI keeps rust and dirt nearly matte: the colour map is dark and a stronger sky reflection hides them.
 ambient[]={1,1,1,1};
 diffuse[]={1,1,1,1};
 forcedDiffuse[]={0,0,0,0};
 emmisive[]={0,0,0,1};
-specular[]={0.5,0.5,0.5,1};
-specularPower=180;
+specular[]={1,1,1,1};
+specularPower=96;
 PixelShaderID="Super";
 VertexShaderID="Super";
 class Stage1
@@ -71,7 +71,7 @@ class Stage5
 };
 class Stage6
 {
-	texture="#(ai,64,64,1)fresnel(0.5,0.5)";
+	texture="#(ai,32,128,1)fresnel(1.12,0.36)";
 	uvSource="tex";
 	class uvTransform
 	{

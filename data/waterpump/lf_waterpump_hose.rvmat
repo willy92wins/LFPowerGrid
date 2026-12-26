@@ -1,12 +1,11 @@
-// LF_PowerGrid - Water Pump T1 hose material
-// Super shader, 7-stage layout; rubber response (low specular, broad highlight) on the
-// dedicated continuous hose texture zone lf_waterpump_hose_co.paa.
+// LF_PowerGrid - Water pump hose material (T1 and T2), on its own continuous texture lf_waterpump_hose_co.paa.
+// Matte rubber: flat SMDI at the level of the vanilla hydraulic hoses.
 ambient[]={1,1,1,1};
 diffuse[]={1,1,1,1};
 forcedDiffuse[]={0,0,0,0};
 emmisive[]={0,0,0,1};
-specular[]={0.3,0.3,0.3,1};
-specularPower=40;
+specular[]={1,1,1,1};
+specularPower=100;
 PixelShaderID="Super";
 VertexShaderID="Super";
 class Stage1
@@ -59,7 +58,7 @@ class Stage4
 };
 class Stage5
 {
-	texture="\LFPowerGrid\data\waterpump\lf_waterpump_hose_smdi.paa";
+	texture="#(argb,8,8,3)color(1,0.04,0.1,1,SMDI)";
 	uvSource="tex";
 	class uvTransform
 	{
@@ -71,7 +70,7 @@ class Stage5
 };
 class Stage6
 {
-	texture="#(ai,64,64,1)fresnel(0.6,0.6)";
+	texture="#(ai,32,128,1)fresnel(1.12,0.36)";
 	uvSource="tex";
 	class uvTransform
 	{
