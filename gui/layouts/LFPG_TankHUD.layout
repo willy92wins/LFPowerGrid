@@ -9,8 +9,8 @@ FrameWidgetClass LFPG_TankHUDRoot {
     ignorepointer 1
     {
         FrameWidgetClass TankPanel {
-            position 0 -120
-            size 320 82
+            position 0 120
+            size 400 82
             halign center_ref
             valign bottom_ref
             hexactpos 1
@@ -43,7 +43,7 @@ FrameWidgetClass LFPG_TankHUDRoot {
                 }
                 TextWidgetClass TankText {
                     position 0.05 0.05
-                    size 0.62 0.30
+                    size 0.47 0.30
                     hexactpos 0
                     vexactpos 0
                     hexactsize 0
@@ -55,8 +55,8 @@ FrameWidgetClass LFPG_TankHUDRoot {
                     text "0L / 0L (0%)"
                 }
                 TextWidgetClass StatusText {
-                    position 0.68 0.05
-                    size 0.27 0.30
+                    position 0.54 0.05
+                    size 0.41 0.30
                     hexactpos 0
                     vexactpos 0
                     hexactsize 0
