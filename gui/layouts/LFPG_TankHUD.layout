@@ -9,7 +9,7 @@ FrameWidgetClass LFPG_TankHUDRoot {
     ignorepointer 1
     {
         FrameWidgetClass TankPanel {
-            position 0 -120
+            position 0 120
             size 320 82
             halign center_ref
             valign bottom_ref
