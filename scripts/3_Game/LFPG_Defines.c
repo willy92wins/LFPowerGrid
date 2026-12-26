@@ -751,11 +751,6 @@ static const float LFPG_PUMP_CAPACITY                = 100.0;     // u/s max thr
 static const int   LFPG_PUMP_UPGRADE_PLATES          = 10;        // MetalPlate required for T1->T2
 static const int   LFPG_PUMP_UPGRADE_NAILS           = 50;        // Nails required for T1->T2
 
-// ---- Water Pump LED (visual indicator) ----
-static const int    LFPG_PUMP_LED_SELECTION_IDX      = 0;         // hiddenSelections index for pump_led
-static const string LFPG_PUMP_LED_RVMAT_ON           = "LFPowerGrid\\data\\waterpump\\lf_pump_led_on.rvmat";
-static const string LFPG_PUMP_LED_RVMAT_OFF          = "LFPowerGrid\\data\\waterpump\\lf_pump_led_off.rvmat";
-
 // ---- Water Pump Tank HUD (client-side, Sprint W3) ----
 static const int    LFPG_TANK_HUD_COLOR_CLEAN        = 0xFF3399FF;  // blue (clean water)
 static const int    LFPG_TANK_HUD_COLOR_RIVER        = 0xFF88AA44;  // brown-green (river water)
