@@ -1,11 +1,11 @@
 // LF_PowerGrid - Water Pump T1 material, every non-hose face of lf_waterpump.p3d.
-// Reflection constants of the vanilla power generator (dz\gear\camping\data\power_generator.rvmat).
-// The SMDI keeps rust and dirt nearly matte: the colour map is dark and a stronger sky reflection hides them.
+// specular[] is zero on purpose: the colour map is dark and any sun or sky reflection hides its rust (levels 0 to 1 compared in game).
+// To give the bare metal a sheen, raise specular[]: the SMDI keeps rust and dirt nearly matte.
 ambient[]={1,1,1,1};
 diffuse[]={1,1,1,1};
 forcedDiffuse[]={0,0,0,0};
 emmisive[]={0,0,0,1};
-specular[]={1,1,1,1};
+specular[]={0,0,0,1};
 specularPower=96;
 PixelShaderID="Super";
 VertexShaderID="Super";
