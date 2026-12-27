@@ -9,10 +9,8 @@ name: checks
 # The checker's own tests run first. A checker that reports zero failures
 # proves nothing until it has been shown to fire.
 
+# Solo a mano (decisión del dueño, 2026-12-27): el mod se da por bueno compilando y probándolo en el juego, no con este flujo.
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
