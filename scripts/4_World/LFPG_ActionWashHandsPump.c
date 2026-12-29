@@ -145,12 +145,12 @@ class LFPG_ActionWashHandsPump : ActionContinuousBase
             lifespan.UpdateBloodyHandsVisibility(player, false);
         }
 
+        // Same as the vanilla well: any water clears salmonella, only clean water clears cholera.
+        player.ClearBloodyHandsPenaltyChancePerAgent(eAgents.SALMONELLA);
         if (liquidType == LIQUID_CLEANWATER)
         {
-            player.ClearBloodyHandsPenaltyChancePerAgent(eAgents.SALMONELLA);
             player.ClearBloodyHandsPenaltyChancePerAgent(eAgents.CHOLERA);
         }
-        // River water: salmonella cleared but cholera risk remains (vanilla behavior)
 
         // T2 unpowered: decrement tank
         if (pump2 && !powered)

@@ -751,6 +751,7 @@ class LFPG_DoorController : LFPG_DeviceBase
         if (m_DoorType == LFPG_DOORTYPE_FENCE)
         {
             Fence f = Fence.Cast(m_PairedDoor);
+            // On purpose there is no lock check: the controller works with every lock type.
             if (f && !f.IsOpened())
             {
                 f.OpenFence();

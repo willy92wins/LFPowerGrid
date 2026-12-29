@@ -5359,7 +5359,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             LFPG_Util.Debug(d0);
             return -1;
         }
-        EntityAI container = sorter.LFPG_GetLinkedContainer();
+        EntityAI container = LFPG_SorterLogic.ResolveLinkedContainer(sorter);
         if (!container)
         {
             string w1 = "[Sorter] REQUEST_SORT: no linked container";

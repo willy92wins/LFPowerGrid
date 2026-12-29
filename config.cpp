@@ -2583,7 +2583,7 @@ class CfgVehicles
         scope = 1;
         displayName = "";
         descriptionShort = "";
-        model = "\dz\gear\tools\stone.p3d";
+        model = "\dz\gear\consumables\Stone.p3d";
         weight = 0;
         itemSize[] = {0, 0};
         itemBehaviour = 0;
@@ -2597,7 +2597,7 @@ class CfgVehicles
 		scope = 1;
 		displayName = "";
 		descriptionShort = "";
-		model = "\dz\gear\tools\stone.p3d";
+		model = "\dz\gear\consumables\Stone.p3d";
 		weight = 0;
 		itemSize[] = {0, 0};
 		itemBehaviour = 0;

@@ -45,7 +45,10 @@ class LFPG_SolarPanel : LFPG_WireOwnerBase
         if (nm)
         {
             nm.RegisterSolar(this);
-            LFPG_UpdateSunState(nm.LFPG_GetCachedSunState());
+            bool sunOn = nm.LFPG_GetCachedSunState();
+            if (IsRuined())
+                sunOn = false;
+            LFPG_UpdateSunState(sunOn);
         }
         // F6 B1 sweep entry point: runs after persistence is applied, so the
         // restored ON state is readable here (review blocker B1: without

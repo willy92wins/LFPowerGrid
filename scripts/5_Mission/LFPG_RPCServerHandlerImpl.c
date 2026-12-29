@@ -3151,7 +3151,7 @@ class LFPG_RPCServerHandlerImpl
         if (sorter)
         {
             float dist = vector.Distance(player.GetPosition(), devEnt.GetPosition());
-            if (dist <= LFPG_INTERACT_DIST_M)
+            if (dist <= LFPG_INTERACT_DIST_M && sorter.LFPG_IsPowered() && !sorter.IsRuined())
             {
                 canProceed = true;
             }
@@ -3181,7 +3181,7 @@ class LFPG_RPCServerHandlerImpl
             }
 
             // Resolve linked container
-            EntityAI container = sorter.LFPG_GetLinkedContainer();
+            EntityAI container = LFPG_SorterLogic.ResolveLinkedContainer(sorter);
 
 			if (container && hasRules && LFPG_SorterLogic.CanTakeFromContainer(container, null))
             {

@@ -766,7 +766,7 @@ class LFPG_SorterLogic
         if (item.IsKindOf(k))
             return LFPG_SORT_CAT_TOOL;
 
-        k = "WhetStone";
+        k = "Whetstone";
         if (item.IsKindOf(k))
             return LFPG_SORT_CAT_TOOL;
 
@@ -848,6 +848,23 @@ class LFPG_SorterLogic
         cfgPath = cfgPath + cfgSuffix;
         sZero = " 0";
         sOne = " 1";
+
+        // Magazines and weapons live in their own config roots: without these two they all
+        // counted as 1x1, so size rules missed them and the repack planned wrong slots.
+        if (!g_Game.ConfigIsExisting(cfgPath))
+        {
+            cfgPrefix = "CfgMagazines ";
+            cfgPath = cfgPrefix;
+            cfgPath = cfgPath + typeName;
+            cfgPath = cfgPath + cfgSuffix;
+        }
+        if (!g_Game.ConfigIsExisting(cfgPath))
+        {
+            cfgPrefix = "CfgWeapons ";
+            cfgPath = cfgPrefix;
+            cfgPath = cfgPath + typeName;
+            cfgPath = cfgPath + cfgSuffix;
+        }
 
         if (g_Game.ConfigIsExisting(cfgPath))
         {
