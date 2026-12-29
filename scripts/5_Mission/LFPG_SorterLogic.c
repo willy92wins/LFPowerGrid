@@ -951,54 +951,13 @@ class LFPG_SorterLogic
     }
 
     // ---------------------------------------------------------
-    // MoveItemToContainer: server-authoritative inventory move.
+    // MoveItemToContainerReusable: server-authoritative inventory move.
     // Returns true if item was successfully moved.
     //
     // Pattern: FindFreeLocationFor → LocationSyncMoveEntity.
     // Explicit src→dst avoids double-lookup from TakeEntityToInventory.
     // ---------------------------------------------------------
-    static bool MoveItemToContainer(EntityAI item, EntityAI destContainer)
-    {
-        if (!item)
-            return false;
-
-        if (!destContainer)
-            return false;
-
-        // S3.1: Check destination container is accessible
-        if (!CanPutIntoContainer(destContainer, item))
-            return false;
-
-        GameInventory srcInv = item.GetInventory();
-        if (!srcInv)
-            return false;
-
-        GameInventory destInv = destContainer.GetInventory();
-        if (!destInv)
-            return false;
-
-        // Check if item fits in destination cargo
-        InventoryLocation il_dst = new InventoryLocation;
-        bool fits = destInv.FindFreeLocationFor(item, FindInventoryLocationType.CARGO, il_dst);
-        if (!fits)
-            return false;
-
-        // Read current location
-        InventoryLocation il_src = new InventoryLocation;
-        srcInv.GetCurrentInventoryLocation(il_src);
-
-        // Server-authoritative move: explicit src → dst
-        bool moved = GameInventory.LocationSyncMoveEntity(il_src, il_dst);
-        if (moved)
-        {
-            // Server-initiated moves need the inventory command so clients update
-            // their replicated copy; SetSynchDirty alone does not send the move.
-            InventoryInputUserData.SendServerMove(null, InventoryCommandType.SYNC_MOVE, il_src, il_dst);
-        }
-        return moved;
-    }
-
-    // Periodic scheduler variant: caller owns both reusable locations.
+    // Caller owns both reusable locations.
     static bool MoveItemToContainerReusable(EntityAI item, EntityAI destContainer, InventoryLocation sourceLocation, InventoryLocation destinationLocation)
     {
         if (!item)
@@ -1024,6 +983,8 @@ class LFPG_SorterLogic
             return false;
         sourceInventory.GetCurrentInventoryLocation(sourceLocation);
         bool moved = GameInventory.LocationSyncMoveEntity(sourceLocation, destinationLocation);
+        // Server-initiated moves need the inventory command so clients update
+        // their replicated copy; SetSynchDirty alone does not send the move.
         if (moved)
             InventoryInputUserData.SendServerMove(null, InventoryCommandType.SYNC_MOVE, sourceLocation, destinationLocation);
         return moved;

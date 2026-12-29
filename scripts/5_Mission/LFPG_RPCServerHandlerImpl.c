@@ -2978,7 +2978,14 @@ class LFPG_RPCServerHandlerImpl
 	static void HandleSorterRequestSort(PlayerBase player, PlayerIdentity sender, ParamsReadContext ctx, int responseSubId)
 	{
 		if (!sender || !player || !g_Game) return;
-		int sortMoved = TrySorterRequestSort(player, sender, ctx);
+		int sortMoved = TrySorterRequestSort(player, sender, ctx, responseSubId);
+		// Accepted: the manager answers when the last item is done.
+		if (sortMoved == LFPG_SORTER_SORT_QUEUED) return;
+		SendSorterSortAck(player, sender, responseSubId, sortMoved);
+	}
+
+	static void SendSorterSortAck(PlayerBase player, PlayerIdentity sender, int responseSubId, int sortMoved)
+	{
 		// S09: zero transfers can still mean a successful cargo repack.
 		bool sortOk = (sortMoved >= 0);
 		ScriptRPC sortAckRpc = new ScriptRPC();
@@ -2988,7 +2995,7 @@ class LFPG_RPCServerHandlerImpl
 		sortAckRpc.Send(player, LFPG_RPC_CHANNEL, true, sender);
 	}
 
-	protected static int TrySorterRequestSort(PlayerBase player, PlayerIdentity sender, ParamsReadContext ctx)
+	protected static int TrySorterRequestSort(PlayerBase player, PlayerIdentity sender, ParamsReadContext ctx, int responseSubId)
 	{
 		if (!LFPG_NetworkManager.Get().AllowPlayerAction(sender)) return -1;
 
@@ -3010,7 +3017,7 @@ class LFPG_RPCServerHandlerImpl
 			return -1;
 		}
 		// Manager owns power/container checks and returns negative on failure.
-		return LFPG_NetworkManager.Get().HandleSorterRequestSort(sorter, sender.GetId());
+		return LFPG_NetworkManager.Get().HandleSorterRequestSort(sorter, player, responseSubId);
 	}
 
     static void HandleSorterResync(PlayerBase player, PlayerIdentity sender, ParamsReadContext ctx, int responseSubId)

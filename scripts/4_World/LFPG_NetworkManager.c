@@ -624,7 +624,7 @@ class LFPG_NetworkManager
         #endif
     }
 
-    int HandleSorterRequestSort(LFPG_Sorter sorter, string excludePlayerId)
+    int HandleSorterRequestSort(LFPG_Sorter sorter, PlayerBase player, int responseSubId)
     {
         #ifdef SERVER
         LFPG_Util.Error("[LFPG_NetworkManager] HandleSorterRequestSort called without mission factory (fallback base)");

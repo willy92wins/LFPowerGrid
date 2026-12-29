@@ -47,6 +47,18 @@ class LFPG_SorterResumeState
 		return true;
 	}
 };
+// One click on the sort button, worked through a few items per scheduler tick.
+class LFPG_SorterSortJob
+{
+	LFPG_Sorter m_Sorter;
+	EntityAI m_Container;
+	PlayerBase m_Player;
+	int m_ResponseSubId;
+	ref array<EntityAI> m_Items = new array<EntityAI>;
+	ref array<EntityAI> m_Affected = new array<EntityAI>;
+	int m_Next;
+	int m_Moved;
+};
 class LFPG_NetworkManagerImpl : LFPG_NetworkManager
 {
     static LFPG_ControlSessionRegistry Sessions()
@@ -132,6 +144,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected ref InventoryLocation m_SorterMoveDestinationLocation;
 	protected ref array<ref LFPG_SorterResumeState> m_SorterResumes;
 	protected ref array<EntityAI> m_SorterOutputContainers;
+	protected ref array<ref LFPG_SorterSortJob> m_SorterSortJobs;
     protected ref array<EntityAI> m_RegisteredSensors;
     protected ref array<EntityAI> m_RegisteredPads;
     protected ref array<EntityAI> m_RegisteredLasers;
@@ -276,6 +289,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_TickDirtySources = new array<EntityAI>;
 		m_SorterResumes = new array<ref LFPG_SorterResumeState>;
 		m_SorterOutputContainers = new array<EntityAI>;
+		m_SorterSortJobs = new array<ref LFPG_SorterSortJob>;
         m_RegisteredSensors = new array<EntityAI>;
         m_RegisteredPads = new array<EntityAI>;
         m_RegisteredLasers = new array<EntityAI>;
@@ -487,6 +501,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             m_SchedSorterMs = 0;
             LFPG_TickSorters();
         }
+        LFPG_TickSorterSort();
         m_SchedPlayerDetectionMs += LFPG_SERVER_SCHEDULER_TICK_MS;
         if (m_SchedPlayerDetectionMs >= 300)
         {
@@ -5424,147 +5439,179 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         #endif
     }
-    override int HandleSorterRequestSort(LFPG_Sorter sorter, string excludePlayerId)
+    // Container the sort button may empty right now. Null, with the reason in the log, if it may not.
+    protected EntityAI LFPG_GetSortableContainer(LFPG_Sorter sorter)
     {
-        #ifdef SERVER
         if (!sorter)
         {
             string w0 = "[Sorter] REQUEST_SORT: null sorter";
             LFPG_Util.Warn(w0);
-            return -1;
+            return null;
         }
         if (!sorter.LFPG_IsPowered())
         {
             string d0 = "[Sorter] REQUEST_SORT: sorter not powered";
             LFPG_Util.Debug(d0);
-            return -1;
+            return null;
         }
         EntityAI container = LFPG_SorterLogic.ResolveLinkedContainer(sorter);
         if (!container)
         {
             string w1 = "[Sorter] REQUEST_SORT: no linked container";
             LFPG_Util.Warn(w1);
-            return -1;
+            return null;
         }
         if (!LFPG_SorterLogic.CanTakeFromContainer(container, null))
         {
             string w2 = "[Sorter] REQUEST_SORT: container not accessible";
             LFPG_Util.Warn(w2);
-            return -1;
+            return null;
         }
-        LFPG_SortConfig filterConfig = sorter.LFPG_GetFilterConfig();
-        if (!filterConfig)
+        if (!sorter.LFPG_GetFilterConfig())
         {
             string w3 = "[Sorter] REQUEST_SORT: no filter config";
             LFPG_Util.Warn(w3);
-            return -1;
+            return null;
         }
         if (!container.GetInventory())
         {
             string w4 = "[Sorter] REQUEST_SORT: no inventory";
             LFPG_Util.Warn(w4);
-            return -1;
+            return null;
         }
-        CargoBase srcCargo = container.GetInventory().GetCargo();
-        if (!srcCargo)
+        if (!container.GetInventory().GetCargo())
         {
             string w5 = "[Sorter] REQUEST_SORT: no cargo";
             LFPG_Util.Warn(w5);
-            return -1;
+            return null;
         }
-		int maxEval = 200;
-        int itemCount = srcCargo.GetItemCount();
+        return container;
+    }
+    // Emptying a full container used to take a single frame. The click only queues it: every
+    // scheduler tick moves a few items and the player gets the answer after the last one.
+    override int HandleSorterRequestSort(LFPG_Sorter sorter, PlayerBase player, int responseSubId)
+    {
+        #ifdef SERVER
+        EntityAI container = LFPG_GetSortableContainer(sorter);
+        if (!container)
+            return -1;
+        CargoBase cargo = container.GetInventory().GetCargo();
+        int itemCount = cargo.GetItemCount();
         if (itemCount <= 0)
         {
             string d1 = "[Sorter] REQUEST_SORT: cargo empty";
             LFPG_Util.Debug(d1);
             return 0;
         }
-		array<EntityAI> outputContainers = new array<EntityAI>;
-		int hasWireMask = CollectSorterOutputs(sorter, outputContainers);
-        if (hasWireMask == 0)
+        LFPG_SorterSortJob job;
+        int i;
+        for (i = 0; i < m_SorterSortJobs.Count(); i = i + 1)
         {
-            string d2 = "[Sorter] REQUEST_SORT: no wired outputs, bin-pack only";
-            LFPG_Util.Debug(d2);
-            LFPG_SorterLogic.RepackCargoInPlace(container);
-            array<EntityAI> repackOnly = new array<EntityAI>;
-            repackOnly.Insert(container);
-            BroadcastCargoRefreshToNearby(repackOnly, excludePlayerId);
-            return 0;
+            // Asked twice: the answer already on its way serves both.
+            job = m_SorterSortJobs[i];
+            if (job.m_Sorter == sorter && job.m_Player == player)
+                return LFPG_SORTER_SORT_QUEUED;
         }
-        array<EntityAI> sortCache = new array<EntityAI>;
-        int ci = 0;
-        EntityAI sortItem = null;
-		for (ci = 0; ci < itemCount && ci < maxEval; ci = ci + 1)
-        {
-            sortItem = srcCargo.GetItem(ci);
-            if (sortItem)
-            {
-                sortCache.Insert(sortItem);
-            }
-        }
-        int moved = 0;
-        int evaluated = 0;
-        int outputIdx = 0;
-        EntityAI destContainer = null;
-        bool moveResult = false;
-        array<EntityAI> dirtiedDests = new array<EntityAI>;
-        for (ci = 0; ci < sortCache.Count(); ci = ci + 1)
-        {
-            if (evaluated >= maxEval)
-                break;
-            sortItem = sortCache[ci];
-            if (!sortItem)
-                continue;
-            evaluated = evaluated + 1;
-            if (!container.CanReleaseCargo(sortItem))
-                continue;
-            outputIdx = LFPG_SorterLogic.EvaluateItem(sortItem, filterConfig, hasWireMask);
-            if (outputIdx < 0)
-                continue;
-			destContainer = outputContainers[outputIdx];
-            if (!destContainer)
-                continue;
-            if (destContainer == container)
-                continue;
-            moveResult = LFPG_SorterLogic.MoveItemToContainer(sortItem, destContainer);
-            if (moveResult)
-            {
-                moved = moved + 1;
-                if (dirtiedDests.Find(destContainer) < 0)
-                {
-                    dirtiedDests.Insert(destContainer);
-                }
-            }
-        }
-        int di = 0;
-        for (di = 0; di < dirtiedDests.Count(); di = di + 1)
-        {
-            dirtiedDests[di].SetSynchDirty();
-        }
-        if (moved > 0)
-        {
-            container.SetSynchDirty();
-        }
-        LFPG_SorterLogic.RepackCargoInPlace(container);
-        array<EntityAI> affectedContainers = new array<EntityAI>;
-        affectedContainers.Insert(container);
-        for (di = 0; di < dirtiedDests.Count(); di = di + 1)
-        {
-            if (affectedContainers.Find(dirtiedDests[di]) < 0)
-            {
-                affectedContainers.Insert(dirtiedDests[di]);
-            }
-        }
-        BroadcastCargoRefreshToNearby(affectedContainers, excludePlayerId);
-        string sortLog = "[Sorter] REQUEST_SORT: evaluated=";
-        sortLog = sortLog + evaluated.ToString();
-        sortLog = sortLog + " moved=";
-        sortLog = sortLog + moved.ToString();
-        LFPG_Util.Info(sortLog);
-        return moved;
+        job = new LFPG_SorterSortJob;
+        job.m_Sorter = sorter;
+        job.m_Container = container;
+        job.m_Player = player;
+        job.m_ResponseSubId = responseSubId;
+        for (i = 0; i < itemCount; i = i + 1)
+            job.m_Items.Insert(cargo.GetItem(i));
+        m_SorterSortJobs.Insert(job);
+        return LFPG_SORTER_SORT_QUEUED;
         #endif
         return -1;
+    }
+    protected void LFPG_TickSorterSort()
+    {
+        #ifdef SERVER
+        if (m_SorterSortJobs.Count() == 0)
+            return;
+        LFPG_SorterSortJob job = m_SorterSortJobs[0];
+        // Checked every time: since the last tick the sorter may have lost power or its container.
+        EntityAI container = LFPG_GetSortableContainer(job.m_Sorter);
+        bool usable = false;
+        if (container && container == job.m_Container)
+            usable = true;
+        if (usable && job.m_Next < job.m_Items.Count())
+        {
+            LFPG_SortNextItems(job, container);
+            return;
+        }
+        if (usable)
+            LFPG_SorterLogic.RepackCargoInPlace(container);
+        LFPG_FinishSorterSort(job, usable);
+        m_SorterSortJobs.RemoveOrdered(0);
+        #endif
+    }
+    protected void LFPG_SortNextItems(LFPG_SorterSortJob job, EntityAI container)
+    {
+        LFPG_SortConfig filterConfig = job.m_Sorter.LFPG_GetFilterConfig();
+        int hasWireMask = CollectSorterOutputs(job.m_Sorter, m_SorterOutputContainers);
+        int end = Math.Min(job.m_Next + LFPG_SORTER_SORT_ITEMS_PER_TICK, job.m_Items.Count());
+        // No wired output: nothing can leave, only the repack is left.
+        if (hasWireMask == 0)
+            job.m_Next = job.m_Items.Count();
+        EntityAI item;
+        EntityAI destination;
+        int outputIndex;
+        while (job.m_Next < end)
+        {
+            item = job.m_Items[job.m_Next];
+            job.m_Next = job.m_Next + 1;
+            if (!item || !item.GetInventory())
+                continue;
+            // Somebody may have taken it since the click: it is no longer ours to move.
+            if (!item.GetInventory().GetCurrentInventoryLocation(m_SorterMoveSourceLocation))
+                continue;
+            if (m_SorterMoveSourceLocation.GetType() != InventoryLocationType.CARGO || m_SorterMoveSourceLocation.GetParent() != container)
+                continue;
+            if (!container.CanReleaseCargo(item))
+                continue;
+            outputIndex = LFPG_SorterLogic.EvaluateItem(item, filterConfig, hasWireMask);
+            if (outputIndex < 0)
+                continue;
+            destination = m_SorterOutputContainers[outputIndex];
+            if (!destination || destination == container)
+                continue;
+            if (!LFPG_SorterLogic.MoveItemToContainerReusable(item, destination, m_SorterMoveSourceLocation, m_SorterMoveDestinationLocation))
+                continue;
+            job.m_Moved = job.m_Moved + 1;
+            if (job.m_Affected.Find(destination) < 0)
+                job.m_Affected.Insert(destination);
+        }
+    }
+    protected void LFPG_FinishSorterSort(LFPG_SorterSortJob job, bool completed)
+    {
+        if (job.m_Container && job.m_Moved > 0)
+            job.m_Container.SetSynchDirty();
+        int i;
+        for (i = 0; i < job.m_Affected.Count(); i = i + 1)
+        {
+            if (job.m_Affected[i])
+                job.m_Affected[i].SetSynchDirty();
+        }
+        PlayerIdentity identity;
+        if (job.m_Player)
+            identity = job.m_Player.GetIdentity();
+        string excludePlayerId = "";
+        if (identity)
+            excludePlayerId = identity.GetId();
+        job.m_Affected.Insert(job.m_Container);
+        BroadcastCargoRefreshToNearby(job.m_Affected, excludePlayerId);
+        string sortLog = "[Sorter] REQUEST_SORT: evaluated=";
+        sortLog = sortLog + job.m_Next.ToString();
+        sortLog = sortLog + " moved=";
+        sortLog = sortLog + job.m_Moved.ToString();
+        LFPG_Util.Info(sortLog);
+        if (!identity)
+            return;
+        int result = job.m_Moved;
+        if (!completed && result == 0)
+            result = -1;
+        LFPG_RPCServerHandlerImpl.SendSorterSortAck(job.m_Player, identity, job.m_ResponseSubId, result);
     }
     override void RegisterMotionSensor(LFPG_MotionSensor sensor)
     {
