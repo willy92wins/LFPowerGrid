@@ -54,6 +54,7 @@ class LFPG_SorterSortJob
 	EntityAI m_Container;
 	PlayerBase m_Player;
 	int m_ResponseSubId;
+	int m_RequestId;
 	ref array<EntityAI> m_Items = new array<EntityAI>;
 	ref array<EntityAI> m_Affected = new array<EntityAI>;
 	int m_Next;
@@ -2203,6 +2204,11 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_FullSyncOwnerCursor = 0;
         m_FullSyncVanillaCursor = 0;
         m_FullSyncPlayerPos = m_FullSyncPlayer.GetPosition();
+        // A request can be dropped or wait in line, so the client is told when one really starts.
+        ScriptRPC startRpc = new ScriptRPC();
+        startRpc.Write((int)LFPG_RPC_SubId.FULL_SYNC_STARTED);
+        startRpc.Write(m_FullSyncPlayerPos);
+        startRpc.Send(m_FullSyncPlayer, LFPG_RPC_CHANNEL, true, m_FullSyncPlayer.GetIdentity());
         float maxDist = LFPG_CULL_DISTANCE_M + 20.0;
         m_FullSyncMaxDistSq = maxDist * maxDist;
         #ifndef SERVER
@@ -5500,7 +5506,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     }
     // Emptying a full container used to take a single frame. The click only queues it: every
     // scheduler tick moves a few items and the player gets the answer after the last one.
-    override int HandleSorterRequestSort(LFPG_Sorter sorter, PlayerBase player, int responseSubId)
+    override int HandleSorterRequestSort(LFPG_Sorter sorter, PlayerBase player, int responseSubId, int requestId)
     {
         #ifdef SERVER
         EntityAI container = LFPG_GetSortableContainer(sorter);
@@ -5518,16 +5524,20 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         int i;
         for (i = 0; i < m_SorterSortJobs.Count(); i = i + 1)
         {
-            // Asked twice: the answer already on its way serves both.
+            // Asked twice: the answer already on its way serves the last request.
             job = m_SorterSortJobs[i];
             if (job.m_Sorter == sorter && job.m_Player == player)
+            {
+                job.m_RequestId = requestId;
                 return LFPG_SORTER_SORT_QUEUED;
+            }
         }
         job = new LFPG_SorterSortJob;
         job.m_Sorter = sorter;
         job.m_Container = container;
         job.m_Player = player;
         job.m_ResponseSubId = responseSubId;
+        job.m_RequestId = requestId;
         for (i = 0; i < itemCount; i = i + 1)
             job.m_Items.Insert(cargo.GetItem(i));
         m_SorterSortJobs.Insert(job);
@@ -5622,7 +5632,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         int result = job.m_Moved;
         if (!completed && result == 0)
             result = -1;
-        LFPG_RPCServerHandlerImpl.SendSorterSortAck(job.m_Player, identity, job.m_ResponseSubId, result);
+        LFPG_RPCServerHandlerImpl.SendSorterSortAck(job.m_Player, identity, job.m_ResponseSubId, job.m_RequestId, result);
     }
     override void RegisterMotionSensor(LFPG_MotionSensor sensor)
     {

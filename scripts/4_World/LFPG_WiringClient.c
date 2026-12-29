@@ -1094,7 +1094,6 @@ class LFPG_WiringClient
         if (!player) return false;
 
         s_LastSyncRequestMs = nowMs;
-        s_LastSyncPos = player.GetPosition();
         s_SyncCurrent = false;
 
         ScriptRPC rpc = new ScriptRPC();
@@ -1105,10 +1104,11 @@ class LFPG_WiringClient
         return true;
     }
 
-    // The server drops a request without telling when another action is too recent, so only
-    // its answer (the settings message that follows every full sync) counts.
-    static void OnFullSyncAccepted()
+    // The server may drop a request or keep it waiting without telling, so only the sync it
+    // really starts counts, and only around the position it covers.
+    static void OnFullSyncStarted(vector centre)
     {
+        s_LastSyncPos = centre;
         s_SyncCurrent = true;
     }
 

@@ -367,7 +367,8 @@ enum LFPG_RPC_SubId
     SYNC_OWNER_WIRES_DELTA      = 72,  // v1.2.3: server->client generation-checked wire mutation delta
     SYNC_OWNER_WIRES_V2         = 73,  // v1.2.3: server->client owner snapshot with explicit generation
     SEARCHLIGHT_EXIT_V2         = 74,  // v1.2.3: client->server final aim plus searchlight exit
-    CCTV_AIM                    = 75   // Client->Server: committed camera PTZ + kind (0 ordinary / 1 final)
+    CCTV_AIM                    = 75,  // Client->Server: committed camera PTZ + kind (0 ordinary / 1 final)
+    FULL_SYNC_STARTED           = 76   // Server->Client: a full sync begins, with the position it covers
 };
 
 enum LFPG_WireDeltaOp

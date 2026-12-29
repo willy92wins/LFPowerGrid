@@ -1184,6 +1184,8 @@ class LFPG_RPCServerHandlerImpl
             // The cut edges are already out of the graph: this propagates the change and
             // only rebuilds the graph when m_GraphFullRebuildRequired is set.
             LFPG_NetworkManager.Get().PostBulkRebuildAndPropagate();
+            // Saved before the player is told: a crash must not bring a cut wire back.
+            LFPG_NetworkManager.Get().FlushVanillaIfDirty();
             PlayerBase.LFPG_SendClientMsg(player, "Wires cut.");
         }
         else
@@ -2155,6 +2157,8 @@ class LFPG_RPCServerHandlerImpl
             // The cut edges are already out of the graph: this propagates the change and
             // only rebuilds the graph when m_GraphFullRebuildRequired is set. No self-heal.
             LFPG_NetworkManager.Get().PostBulkRebuildAndPropagate();
+            // Saved before the player is told: a crash must not bring a cut wire back.
+            LFPG_NetworkManager.Get().FlushVanillaIfDirty();
 
             PlayerBase.LFPG_SendClientMsg(player, "Wire cut on " + portName + ".");
         }
@@ -3008,13 +3012,20 @@ class LFPG_RPCServerHandlerImpl
 	static void HandleSorterRequestSort(PlayerBase player, PlayerIdentity sender, ParamsReadContext ctx, int responseSubId)
 	{
 		if (!sender || !player || !g_Game) return;
-		int sortMoved = TrySorterRequestSort(player, sender, ctx, responseSubId);
+		int netLow = 0;
+		int netHigh = 0;
+		int requestId = 0;
+		if (!ctx.Read(netLow)) return;
+		if (!ctx.Read(netHigh)) return;
+		if (!ctx.Read(requestId)) return;
+		int sortMoved = TrySorterRequestSort(player, sender, netLow, netHigh, responseSubId, requestId);
 		// Accepted: the manager answers when the last item is done.
 		if (sortMoved == LFPG_SORTER_SORT_QUEUED) return;
-		SendSorterSortAck(player, sender, responseSubId, sortMoved);
+		SendSorterSortAck(player, sender, responseSubId, requestId, sortMoved);
 	}
 
-	static void SendSorterSortAck(PlayerBase player, PlayerIdentity sender, int responseSubId, int sortMoved)
+	// requestId goes back as it came: the panel ignores the answer to any other request.
+	static void SendSorterSortAck(PlayerBase player, PlayerIdentity sender, int responseSubId, int requestId, int sortMoved)
 	{
 		// S09: zero transfers can still mean a successful cargo repack.
 		bool sortOk = (sortMoved >= 0);
@@ -3022,17 +3033,14 @@ class LFPG_RPCServerHandlerImpl
 		sortAckRpc.Write(responseSubId);
 		sortAckRpc.Write(sortOk);
 		sortAckRpc.Write(sortMoved);
+		sortAckRpc.Write(requestId);
 		sortAckRpc.Send(player, LFPG_RPC_CHANNEL, true, sender);
 	}
 
-	protected static int TrySorterRequestSort(PlayerBase player, PlayerIdentity sender, ParamsReadContext ctx, int responseSubId)
+	protected static int TrySorterRequestSort(PlayerBase player, PlayerIdentity sender, int netLow, int netHigh, int responseSubId, int requestId)
 	{
 		if (!LFPG_NetworkManager.Get().AllowPlayerAction(sender)) return -1;
 
-		int netLow = 0;
-		int netHigh = 0;
-		if (!ctx.Read(netLow)) return -1;
-		if (!ctx.Read(netHigh)) return -1;
 		EntityAI devEnt = EntityAI.Cast(g_Game.GetObjectByNetworkId(netLow, netHigh));
 		LFPG_Sorter sorter = LFPG_Sorter.Cast(devEnt);
 		if (!sorter)
@@ -3047,7 +3055,7 @@ class LFPG_RPCServerHandlerImpl
 			return -1;
 		}
 		// Manager owns power/container checks and returns negative on failure.
-		return LFPG_NetworkManager.Get().HandleSorterRequestSort(sorter, player, responseSubId);
+		return LFPG_NetworkManager.Get().HandleSorterRequestSort(sorter, player, responseSubId, requestId);
 	}
 
     static void HandleSorterResync(PlayerBase player, PlayerIdentity sender, ParamsReadContext ctx, int responseSubId)

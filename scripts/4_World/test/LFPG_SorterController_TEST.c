@@ -78,6 +78,8 @@ class LFPG_SorterController_TEST extends ViewController
 	// redundant requests. Released by the corresponding ACK or timeout.
     protected bool m_SaveInFlight;
     protected bool m_SortInFlight;
+	// Static: the count goes on when the panel is opened on another sorter.
+	protected static int s_SortRequestId;
 	protected float m_SaveTimeout;
 	protected float m_SortTimeout;
     protected bool m_PreviewInFlight;
@@ -821,10 +823,11 @@ class LFPG_SorterController_TEST extends ViewController
     }
 
     // v3.2: Server sort result feedback
-    void HandleSortAck(bool success, int movedCount)
+    void HandleSortAck(bool success, int movedCount, int requestId)
     {
-		// Ignore unsolicited or expired ACKs while idle; request correlation needs S12.
+		// Ignore ACKs while idle, and the answer to any request but the last one.
 		if (!m_SortInFlight) return;
+		if (requestId != s_SortRequestId) return;
         m_SortInFlight = false;
 		m_SortTimeout = 0.0;
         if (success)
@@ -1287,6 +1290,7 @@ class LFPG_SorterController_TEST extends ViewController
 		if (!player) return;
         m_SortInFlight = true;
 		m_SortTimeout = 8.0;
+		s_SortRequestId = s_SortRequestId + 1;
 
         LFPG_Util.Info(logLabel);
         string sortingLabel = "SORTING";
@@ -1298,9 +1302,11 @@ class LFPG_SorterController_TEST extends ViewController
         {
             ScriptRPC rpc = new ScriptRPC();
             int subId = LFPG_RPC_SubId.SORTER_TEST_REQUEST_SORT;
+            int requestId = s_SortRequestId;
             rpc.Write(subId);
             rpc.Write(m_SorterNetLow);
             rpc.Write(m_SorterNetHigh);
+            rpc.Write(requestId);
             rpc.Send(player, LFPG_RPC_CHANNEL, true, null);
         }
         #endif
