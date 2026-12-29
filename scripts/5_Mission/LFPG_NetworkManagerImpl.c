@@ -810,8 +810,15 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
 			LFPG_ElecNode newNode = m_Graph.GetNode(batteryId);
 			if (!newNode)
 				continue;
-			newNode.m_VirtualGeneration = m_BatteryRebuildGeneration.GetElement(stateIndex);
-			newNode.m_SoftDemand = m_BatteryRebuildDemand.Get(batteryId);
+			float restoreGen = m_BatteryRebuildGeneration.GetElement(stateIndex);
+			float restoreDemand = m_BatteryRebuildDemand.Get(batteryId);
+			if (LFPG_BatteryStorageIsEmpty(batteryId))
+			{
+				restoreGen = 0.0;
+				restoreDemand = 0.0;
+			}
+			newNode.m_VirtualGeneration = restoreGen;
+			newNode.m_SoftDemand = restoreDemand;
 			m_Graph.MarkNodeDirty(batteryId, LFPG_DIRTY_INPUT);
 		}
 		m_BatteryRebuildGeneration.Clear();
@@ -2475,6 +2482,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             return;
         }
         m_Graph.RefreshSourceState(sourceDeviceId);
+        LFPG_ZeroEmptyBatteryContribution(sourceDeviceId);
         m_Graph.MarkNodeDirty(sourceDeviceId, LFPG_DIRTY_INTERNAL);
         if (LFPG_LOG_LEVEL >= 2)
         {
@@ -2483,6 +2491,74 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         #endif
     }
+
+    // RefreshSourceState returns immediately for a PASSTHROUGH, so pulling
+    // the battery does not clear the discharge the last tick published.
+    protected bool LFPG_BatteryStorageIsEmpty(string deviceId, EntityAI known = null)
+    {
+        #ifdef SERVER
+        // A missed lookup is not an empty battery. FindById returns null for
+        // an unknown id, an ambiguous id, and a stale ref. Only a confirmed
+        // battery or adapter with no capacity counts as empty.
+        EntityAI ent = known;
+        if (!ent)
+        {
+            if (deviceId == "")
+                return false;
+            LFPG_DeviceRegistry reg = LFPG_DeviceRegistry.Get();
+            if (!reg)
+                return false;
+            ent = reg.FindById(deviceId);
+            if (!ent)
+                return false;
+        }
+        float maxStored = -1.0;
+        LFPG_BatteryBase batBase = LFPG_BatteryBase.Cast(ent);
+        if (batBase)
+        {
+            maxStored = batBase.LFPG_GetMaxStoredEnergy();
+        }
+        else
+        {
+            LFPG_BatteryAdapter batAdapt = LFPG_BatteryAdapter.Cast(ent);
+            if (batAdapt)
+                maxStored = batAdapt.LFPG_GetMaxStoredEnergy();
+        }
+        if (maxStored < 0.0)
+            return false;
+        if (maxStored < LFPG_PROPAGATION_EPSILON)
+            return true;
+        return false;
+        #endif
+        return false;
+    }
+
+    protected bool LFPG_ZeroEmptyBatteryContribution(string deviceId, EntityAI known = null)
+    {
+        #ifdef SERVER
+        if (!m_Graph)
+            return false;
+        LFPG_ElecNode node = m_Graph.GetNode(deviceId);
+        if (!node)
+            return false;
+        // The tick can publish a positive rate at or under epsilon:
+        // free space or stored energy divided by the interval.
+        bool hasContrib = false;
+        if (node.m_VirtualGeneration > 0.0)
+            hasContrib = true;
+        if (node.m_SoftDemand > 0.0)
+            hasContrib = true;
+        if (!hasContrib)
+            return false;
+        if (!LFPG_BatteryStorageIsEmpty(deviceId, known))
+            return false;
+        node.m_VirtualGeneration = 0.0;
+        node.m_SoftDemand = 0.0;
+        return true;
+        #endif
+        return false;
+    }
+
    protected void TickPropagation()
     {
         #ifdef SERVER
@@ -4728,6 +4804,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         bool sprActive;
         float curTank;
         float level;
+        float levelBefore;
         float sprDrainFactor;
         float netFactor;
         float netFill;
@@ -4795,7 +4872,10 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             }
             if (doTankFill && pumpPowered)
             {
-                level = curT2B.LFPG_GetTankLevel();
+                // One 60s credit is about 0.033 L, already above 0.01.
+                // The empty-tank test has to see the level before that add.
+                levelBefore = curT2B.LFPG_GetTankLevel();
+                level = levelBefore;
                 sprDrainFactor = sprCount * 0.5;
                 netFactor = 1.0 - sprDrainFactor;
                 netFill = fillAmount * netFactor;
@@ -4816,7 +4896,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                         incomingType = LIQUID_CLEANWATER;
                     }
                     currentType = curT2B.LFPG_GetTankLiquidType();
-                    if (level < 0.01)
+                    if (levelBefore < 0.01)
                     {
                         curT2B.LFPG_SetTankLiquidType(incomingType);
                     }
@@ -6305,7 +6385,14 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 }
             }
             if (maxStored < LFPG_PROPAGATION_EPSILON)
+            {
+                if (LFPG_ZeroEmptyBatteryContribution(batId, batEnt))
+                {
+                    m_Graph.MarkNodeDirty(batId, LFPG_DIRTY_INPUT);
+                    dirtyCount = dirtyCount + 1;
+                }
                 continue;
+            }
             float healthRatio = 1.0;
             float maxHP = batEnt.GetMaxHealth(hpZone, hpPart);
             if (maxHP > 0.1)

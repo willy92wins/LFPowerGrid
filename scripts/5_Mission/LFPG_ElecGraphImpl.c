@@ -4838,12 +4838,29 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             m_PoweredIncomingMemo.Clear();
 
         ref array<ref LFPG_ElecEdge> outEdges;
+        bool noOutputs = false;
         if (!m_Outgoing.Find(nodeId, outEdges) || !outEdges)
+            noOutputs = true;
+        if (!noOutputs && outEdges.Count() <= 0)
+            noOutputs = true;
+        if (noOutputs)
+        {
+            // A powered source with no cables used to keep the old overload.
+            // The caller only clears it when output is ~0 or the gate is shut.
+            m_LastAllocSoftDemand = 0.0;
+            ref LFPG_ElecNode emptyNode;
+            if (m_Nodes.Find(nodeId, emptyNode) && emptyNode)
+            {
+                if (emptyNode.m_DeviceType == LFPG_DeviceType.SOURCE || emptyNode.m_DeviceType == LFPG_DeviceType.PASSTHROUGH)
+                {
+                    emptyNode.m_Overloaded = false;
+                    emptyNode.m_LoadRatio = 0.0;
+                }
+            }
             return 0.0;
+        }
 
         int edgeCount = outEdges.Count();
-        if (edgeCount <= 0)
-            return 0.0;
 
         // Pass 1: Collect demands and compute total.
         // Store per-edge demand in edge.m_Demand for pass 2.
