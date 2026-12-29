@@ -110,6 +110,14 @@ class LFPG_NetworkManager
         return false;
     }
 
+    bool AllowDeviceSync(PlayerIdentity ident)
+    {
+        #ifdef SERVER
+        LFPG_Util.Error("[LFPG_NetworkManager] AllowDeviceSync called without mission factory (fallback base)");
+        #endif
+        return false;
+    }
+
     bool IsPortLocked(string lockKey)
     {
         #ifdef SERVER

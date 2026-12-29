@@ -397,6 +397,7 @@ static const float LFPG_SENSOR_RANGE_M      = 15.0;   // detection range (metres
 static const float LFPG_SENSOR_RANGE_SQ     = 225.0;  // 15.0² pre-computed (avoids multiply per player)
 static const float LFPG_SENSOR_CONSUMPTION  = 5.0;    // self-consumption (u/s)
 static const float LFPG_SENSOR_HOLD_SEC     = 5.0;    // gate hold time after last detection (seconds)
+static const int   LFPG_SENSOR_SCAN_SLICES  = 10;     // each sensor looks once every 10 detection ticks (3 s)
 static const float LFPG_SENSOR_LOS_MARGIN   = 0.3;    // LOS clearance margin (metres, linear)
 static const float LFPG_SENSOR_TARGET_HIGH  = 1.0;    // LOS target height: standing torso
 static const float LFPG_SENSOR_TARGET_LOW   = 0.4;    // LOS target height: crouching center
@@ -587,8 +588,10 @@ static const int   LFPG_MAX_WIRES_PER_PLAYER = 128;    // global per-player wire
 static const float LFPG_RPC_COOLDOWN_S       = 0.5;    // seconds between player RPC actions
 static const float LFPG_DEVICE_SYNC_COOLDOWN_S = 30.0;  // v0.7.35 D1: client-side cooldown per device sync request
 static const int   LFPG_DEVICE_SYNC_BATCH_DEBOUNCE_MS = 200;
-static const int   LFPG_DEVICE_SYNC_CHUNK_SPACING_MS = 600;
-static const int   LFPG_DEVICE_SYNC_BATCH_MAX = 64;
+static const int   LFPG_DEVICE_SYNC_CHUNK_SPACING_MS = 150;
+static const int   LFPG_DEVICE_SYNC_BATCH_MAX = 16;     // devices answered in one server frame
+static const float LFPG_DEVICE_SYNC_RATE_S = 0.1;       // seconds between batches of one player, on average
+static const float LFPG_DEVICE_SYNC_BURST_S = 0.5;      // batches the network delivers together are not lost
 static const int   LFPG_WIRE_DELTA_MAX_ENTRIES = 64;
 
 // ---- Client repaint after stream-in ----

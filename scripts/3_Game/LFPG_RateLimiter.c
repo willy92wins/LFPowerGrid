@@ -15,6 +15,18 @@ class LFPG_RateLimiter
         return true;
     }
 
+    // Same average rate as Allow, but lets through up to burstSeconds of requests at once.
+    bool AllowBurst(float nowSeconds, float cooldownSeconds, float burstSeconds)
+    {
+        if (m_NextAllowed > nowSeconds + burstSeconds)
+            return false;
+
+        if (m_NextAllowed < nowSeconds)
+            m_NextAllowed = nowSeconds;
+        m_NextAllowed = m_NextAllowed + cooldownSeconds;
+        return true;
+    }
+
     // Used by periodic cleanup to detect stale entries
     float GetNextAllowed()
     {

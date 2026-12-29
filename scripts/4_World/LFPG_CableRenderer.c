@@ -1501,6 +1501,9 @@ class LFPG_CableRenderer
         int i;
         for (i = 0; i < m_PendingDeviceSyncLow.Count(); i = i + 1)
         {
+            // The rest waits for the next flush.
+            if (m_DeviceSyncBatchIds.Count() >= LFPG_DEVICE_SYNC_BATCH_MAX)
+                break;
             string deviceId = m_PendingDeviceSyncLow.GetKey(i);
             bool forced = false;
             m_PendingDeviceSyncForced.Find(deviceId, forced);
@@ -1522,10 +1525,7 @@ class LFPG_CableRenderer
                 }
             }
 
-            if (m_DeviceSyncBatchIds.Count() < LFPG_DEVICE_SYNC_BATCH_MAX)
-            {
-                m_DeviceSyncBatchIds.Insert(deviceId);
-            }
+            m_DeviceSyncBatchIds.Insert(deviceId);
         }
 
         for (i = 0; i < m_DeviceSyncDropIds.Count(); i = i + 1)

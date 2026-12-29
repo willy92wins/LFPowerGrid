@@ -137,6 +137,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
     // with reset requeue counts. Prevents permanent orphaning when downstream
     // converges while the node is limit-skipped.
     protected ref array<string> m_DeferredRequeue;
+    protected int m_NextRequeueWarnMs;
     protected ref array<string> m_GateRetry;
 
     // --- v0.7.43 (Fix 3): NetworkID backup for entity re-resolution ---
@@ -2360,8 +2361,14 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
             if (node.m_RequeueCount > LFPG_MAX_REQUEUE_PER_EPOCH)
             {
-                string wReqMsg = "[ElecGraph] Requeue limit reached for " + nodeId + " epoch=" + m_CurrentEpoch.ToString();
-                LFPG_Util.Warn(wReqMsg);
+                // A circuit wired back into itself gets here on every tick for as long as it exists.
+                int requeueNowMs = g_Game.GetTime();
+                if (requeueNowMs >= m_NextRequeueWarnMs)
+                {
+                    m_NextRequeueWarnMs = requeueNowMs + 10000;
+                    string wReqMsg = "[ElecGraph] Requeue limit reached for " + nodeId + " epoch=" + m_CurrentEpoch.ToString();
+                    LFPG_Util.Warn(wReqMsg);
+                }
                 // v0.8.3: Preserve dirty state for next-epoch recovery.
                 // Previous behavior cleared m_Dirty+m_DirtyMask, permanently
                 // orphaning the node when all downstream converged and stopped

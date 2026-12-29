@@ -20,6 +20,9 @@ static const int LFPG_DOORTYPE_BUILDING = 2;
 // Search radius for GetObjectsAtPosition (large to catch building origins)
 static const float LFPG_DC_SEARCH_RADIUS = 50.0;
 
+// Radius of the extra searches made while somebody is near, who may be building the fence
+static const float LFPG_DC_FENCE_SEARCH_RADIUS = 4.0;
+
 // Max distance squared from controller to Fence position (2m)
 static const float LFPG_DC_PAIR_DIST_SQ_FENCE = 4.0;
 
@@ -118,6 +121,7 @@ class LFPG_DoorController : LFPG_DeviceBase
     protected int m_NextSearchMs = 0;
     protected int m_SearchBackoffMs = LFPG_DC_BACKOFF_MIN_MS;
     protected int m_LastSearchAttemptMs = 0;
+    protected bool m_SearchFenceOnly = false;
 
     void LFPG_DoorController()
     {
@@ -398,6 +402,7 @@ class LFPG_DoorController : LFPG_DeviceBase
                 return;
 
             int nowMs = g_Game.GetTime();
+            m_SearchFenceOnly = false;
             if (nowMs < m_NextSearchMs)
             {
                 if (m_SearchBackoffMs <= LFPG_DC_BACKOFF_MIN_MS)
@@ -429,12 +434,16 @@ class LFPG_DoorController : LFPG_DeviceBase
                 }
                 if (!hasNearbyPlayer)
                     return;
+                m_SearchFenceOnly = true;
             }
             if (!m_SearchObjects)
                 return;
 
+            float searchRadius = LFPG_DC_SEARCH_RADIUS;
+            if (m_SearchFenceOnly)
+                searchRadius = LFPG_DC_FENCE_SEARCH_RADIUS;
             m_SearchObjects.Clear();
-            g_Game.GetObjectsAtPosition(GetPosition(), LFPG_DC_SEARCH_RADIUS, m_SearchObjects, null);
+            g_Game.GetObjectsAtPosition(GetPosition(), searchRadius, m_SearchObjects, null);
             m_SearchCursor = 0;
             m_SearchInProgress = true;
             m_SearchBestDoor = null;
@@ -494,6 +503,7 @@ class LFPG_DoorController : LFPG_DeviceBase
 
             m_SearchBackoffMs = LFPG_DC_BACKOFF_MIN_MS;
             m_NextSearchMs = 0;
+            m_SearchFenceOnly = false;
             m_SearchObjects.Clear();
             g_Game.GetObjectsAtPosition(GetPosition(), LFPG_DC_SEARCH_RADIUS, m_SearchObjects, null);
             m_SearchCursor = 0;
@@ -526,6 +536,7 @@ class LFPG_DoorController : LFPG_DeviceBase
 
         m_SearchBackoffMs = LFPG_DC_BACKOFF_MIN_MS;
         m_NextSearchMs = 0;
+        m_SearchFenceOnly = false;
         m_SearchObjects.Clear();
         g_Game.GetObjectsAtPosition(GetPosition(), LFPG_DC_SEARCH_RADIUS, m_SearchObjects, null);
         m_SearchCursor = 0;
@@ -695,7 +706,7 @@ class LFPG_DoorController : LFPG_DeviceBase
 
             LFPG_ApplyDoorState();
         }
-        else
+        else if (!m_SearchFenceOnly)
         {
             m_NextSearchMs = nowMs + m_SearchBackoffMs;
             m_SearchBackoffMs = m_SearchBackoffMs * 2;

@@ -183,7 +183,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected ref array<int> m_PlayerQueryCells;
     protected int m_LaserDetectCursor;
     protected int m_PadDetectCursor;
-    protected int m_SensorDetectCursor;
     protected int m_LaserRaycastCursor;
     protected int m_SimpleTickCounter;
     protected int m_FridgePhaseCursor;
@@ -566,14 +565,26 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             opsInWindow = 0;
         }
         m_RateOpsInWindow[pid] = opsInWindow + 1;
-        ref LFPG_RateLimiter rl;
+        return LFPG_GetRateLimiter(pid).Allow(now, st.RpcCooldownSeconds);
+    }
+    // Cable data the client asks for by itself while a base streams in. It has its own limiter
+    // so that it does not use up the one for what the player does.
+    override bool AllowDeviceSync(PlayerIdentity ident)
+    {
+        if (!ident) return false;
+        float now = g_Game.GetTime() * 0.001;
+        return LFPG_GetRateLimiter(ident.GetId() + "|sync").AllowBurst(now, LFPG_DEVICE_SYNC_RATE_S, LFPG_DEVICE_SYNC_BURST_S);
+    }
+    protected LFPG_RateLimiter LFPG_GetRateLimiter(string key)
+    {
+        LFPG_RateLimiter rl;
         Managed rateLimiterRaw;
-        if (!m_RateByPlayer.Find(pid, rateLimiterRaw) || !Class.CastTo(rl, rateLimiterRaw) || !rl)
+        if (!m_RateByPlayer.Find(key, rateLimiterRaw) || !Class.CastTo(rl, rateLimiterRaw) || !rl)
         {
             rl = new LFPG_RateLimiter();
-            m_RateByPlayer[pid] = rl;
+            m_RateByPlayer[key] = rl;
         }
-        return rl.Allow(now, st.RpcCooldownSeconds);
+        return rl;
     }
     protected void PurgeStaleRateLimiters()
     {
@@ -2634,9 +2645,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 avgMs = m_TelemTotalProcessMs / m_TelemTickCount;
                 avgEdges = m_TelemTotalEdgesVisited / m_TelemTickCount;
             }
-            int overloadCount = m_Graph.GetOverloadedSourceCount();
             if (LFPG_LOG_LEVEL >= 2)
             {
+                int overloadCount = m_Graph.GetOverloadedSourceCount();
                 string tLog = "[Telemetry-Propagation]";
                 tLog = tLog + " ticks=" + m_TelemTickCount.ToString();
                 tLog = tLog + " avgMs=" + avgMs.ToString();
@@ -6160,12 +6171,11 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         sensorDue = false;
         if (padMod == 0 && totalPads > 0)
             padDue = true;
-        if (m_PlayerDetectCounter >= 10)
-        {
+        if (m_PlayerDetectCounter >= LFPG_SENSOR_SCAN_SLICES)
             m_PlayerDetectCounter = 0;
-            if (totalSensors > 0)
-                sensorDue = true;
-        }
+        // A tenth of the sensors per call: each one costs up to two raycasts per person in range.
+        if (m_PlayerDetectCounter < totalSensors)
+            sensorDue = true;
         needPlayers = false;
         if (totalLasers > 0)
             needPlayers = true;
@@ -6234,6 +6244,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                     continue;
                 laser = LFPG_LaserDetector.Cast(m_RegisteredLasers[registryIndex]);
                 if (!laser)
+                    continue;
+                // Without power and already closed: whoever is near changes nothing.
+                if (!laser.LFPG_IsPowered() && !laser.LFPG_IsGateOpen())
                     continue;
                 candidateCount = LFPG_CollectPlayerCandidates(laser.GetPosition(), LFPG_LASER_BEAM_RANGE_M + LFPG_LASER_VEHICLE_REACH_M);
                 laserEvaluated = laserEvaluated + 1;
@@ -6322,19 +6335,14 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         sensorChanged = 0;
         if (sensorDue)
         {
-            if (m_SensorDetectCursor >= totalSensors)
-                m_SensorDetectCursor = 0;
-            processCount = totalSensors;
-            for (processIndex = 0; processIndex < processCount; processIndex = processIndex + 1)
+            for (registryIndex = m_PlayerDetectCounter; registryIndex < totalSensors; registryIndex = registryIndex + LFPG_SENSOR_SCAN_SLICES)
             {
-                registryIndex = m_SensorDetectCursor;
-                m_SensorDetectCursor = m_SensorDetectCursor + 1;
-                if (m_SensorDetectCursor >= totalSensors)
-                    m_SensorDetectCursor = 0;
                 if (registryIndex >= m_RegisteredSensors.Count())
-                    continue;
+                    break;
                 sensor = LFPG_MotionSensor.Cast(m_RegisteredSensors[registryIndex]);
                 if (!sensor)
+                    continue;
+                if (!sensor.LFPG_IsPowered() && !sensor.LFPG_IsGateOpen())
                     continue;
                 candidateCount = LFPG_CollectPlayerCandidates(sensor.GetPosition(), LFPG_SENSOR_RANGE_M);
                 sensorEvaluated = sensorEvaluated + 1;

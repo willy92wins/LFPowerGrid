@@ -78,13 +78,13 @@ class LFPG_RPCServerHandlerImpl
                 HandleCameraListReplayOnly(sender, ctx);
                 return;
             }
-            string nullMsg = "[LFPG_RPC] Dispatch: sender.GetPlayer() null, dropping subId=" + subId.ToString() + " sender=" + sender.GetId();
+            string nullMsg = "[LFPG_RPC] Dispatch: sender.GetPlayer() null, dropping subId=" + subId.ToString() + " sender=" + LFPG_Util.LogUid(sender.GetId());
             LFPG_Util.RateLimitedWarn(sender, "rpc_null_player", nullMsg);
             return;
         }
         if (player != realPlayer)
         {
-            string mismatchMsg = "[LFPG_RPC] target mismatch from " + sender.GetId() + " subId=" + subId.ToString() + " â€” rebinding to realPlayer";
+            string mismatchMsg = "[LFPG_RPC] target mismatch from " + LFPG_Util.LogUid(sender.GetId()) + " subId=" + subId.ToString() + " â€” rebinding to realPlayer";
             LFPG_Util.RateLimitedWarn(sender, "rpc_target_mismatch", mismatchMsg);
             player = realPlayer;
         }
@@ -208,7 +208,7 @@ class LFPG_RPCServerHandlerImpl
 
         if (!LFPG_NetworkManager.Get().AllowPlayerAction(sender))
         {
-            LFPG_Util.Warn("[FinishWiring-Server] denied (rate limited)");
+            LFPG_Util.RateLimitedWarn(sender, "finish_wiring_rate", "[FinishWiring-Server] denied (rate limited)");
             PlayerBase.LFPG_SendClientMsg(player, "Too fast! Wait a moment.");
             return;
         }
@@ -2280,7 +2280,7 @@ class LFPG_RPCServerHandlerImpl
         if (!LFPG_NetworkManager.Get().AllowPlayerAction(sender))
             return;
 
-        LFPG_Util.Info("FullSync requested by pid=" + sender.GetId());
+        LFPG_Util.Info("FullSync requested by pid=" + LFPG_Util.LogUid(sender.GetId()));
         
         LFPG_NetworkManager.Get().SendFullSyncTo(player);
 
@@ -2407,7 +2407,7 @@ class LFPG_RPCServerHandlerImpl
     {
         if (!sender)
             return;
-        if (!LFPG_NetworkManager.Get().AllowPlayerAction(sender))
+        if (!LFPG_NetworkManager.Get().AllowDeviceSync(sender))
             return;
 
         int netLow = 0;
@@ -2476,7 +2476,7 @@ class LFPG_RPCServerHandlerImpl
     {
         if (!sender)
             return;
-        if (!LFPG_NetworkManager.Get().AllowPlayerAction(sender))
+        if (!LFPG_NetworkManager.Get().AllowDeviceSync(sender))
             return;
 
         int requestCount = 0;
@@ -2614,19 +2614,19 @@ class LFPG_RPCServerHandlerImpl
         int netLow = 0;
         if (!ctx.Read(netLow))
         {
-            LFPG_Util.Warn("[SERVER] InspectDevice: read netLow FAIL pid=" + sender.GetId());
+            LFPG_Util.Warn("[SERVER] InspectDevice: read netLow FAIL pid=" + LFPG_Util.LogUid(sender.GetId()));
             return;
         }
         int netHigh = 0;
         if (!ctx.Read(netHigh))
         {
-            LFPG_Util.Warn("[SERVER] InspectDevice: read netHigh FAIL pid=" + sender.GetId());
+            LFPG_Util.Warn("[SERVER] InspectDevice: read netHigh FAIL pid=" + LFPG_Util.LogUid(sender.GetId()));
             return;
         }
         string clientDeviceId = "";
         if (!ctx.Read(clientDeviceId))
         {
-            LFPG_Util.Warn("[SERVER] InspectDevice: read clientDeviceId FAIL pid=" + sender.GetId());
+            LFPG_Util.Warn("[SERVER] InspectDevice: read clientDeviceId FAIL pid=" + LFPG_Util.LogUid(sender.GetId()));
             return;
         }
 
