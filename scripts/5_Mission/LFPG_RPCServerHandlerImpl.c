@@ -1153,7 +1153,6 @@ class LFPG_RPCServerHandlerImpl
         {
             // PostBulkRebuildAndPropagate: Rebuild â†’ PopulateStates â†’ MarkSourcesDirty
             LFPG_NetworkManager.Get().PostBulkRebuildAndPropagate();
-            LFPG_NetworkManager.Get().FlushVanillaIfDirty();
             PlayerBase.LFPG_SendClientMsg(player, "Wires cut.");
         }
         else
@@ -2126,8 +2125,6 @@ class LFPG_RPCServerHandlerImpl
             // For IN port cuts, this also replaces RequestGlobalSelfHeal since it
             // achieves the same result (full rebuild + re-propagation from all sources).
             LFPG_NetworkManager.Get().PostBulkRebuildAndPropagate();
-
-            LFPG_NetworkManager.Get().FlushVanillaIfDirty();
 
             PlayerBase.LFPG_SendClientMsg(player, "Wire cut on " + portName + ".");
         }

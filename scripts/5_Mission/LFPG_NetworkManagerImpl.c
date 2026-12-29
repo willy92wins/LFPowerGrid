@@ -408,16 +408,19 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         if (m_ServerScheduler)
             return;
         m_ControlSessions = new LFPG_ControlSessionRegistry();
-        m_SchedPurgeMs = 0;
-        m_SchedFlushMs = 0;
+        // All starting at 0 put sorters, disk flush, movement, solar and pumps on the same
+        // tick every 5, 15 and 60 s. A negative start only delays the first run and leaves
+        // each job on its own tick from then on.
+        m_SchedPurgeMs = -900;
+        m_SchedFlushMs = -400;
         m_SchedPropagationMs = 0;
-        m_SchedMovementMs = 0;
-        m_SchedSolarMs = 0;
-        m_SchedPumpMs = 0;
-        m_SchedSorterMs = 0;
+        m_SchedMovementMs = -100;
+        m_SchedSolarMs = -700;
+        m_SchedPumpMs = -800;
+        m_SchedSorterMs = -200;
         m_SchedPlayerDetectionMs = 0;
         m_SchedSimpleMs = 0;
-        m_SchedBtcMs = 0;
+        m_SchedBtcMs = -300;
         m_ServerScheduler = new Timer(CALL_CATEGORY_SYSTEM);
         float tickSeconds = LFPG_SERVER_SCHEDULER_TICK_MS / 1000.0;
         m_ServerScheduler.Run(tickSeconds, this, "LFPG_ServerSchedulerTick", NULL, true);
@@ -2180,11 +2183,12 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         #endif
     }
-    protected void LFPG_SendFullSyncOwner(EntityAI owner)
+    // Returns true only when an RPC went out, so the caller can budget real sends.
+    protected bool LFPG_SendFullSyncOwner(EntityAI owner)
     {
-        if (!owner) return;
-        if (!LFPG_DeviceAPI.HasWireStore(owner)) return;
-        if (LFPG_WorldUtil.DistSq(m_FullSyncPlayerPos, owner.GetPosition()) > m_FullSyncMaxDistSq) return;
+        if (!owner) return false;
+        if (!LFPG_DeviceAPI.HasWireStore(owner)) return false;
+        if (LFPG_WorldUtil.DistSq(m_FullSyncPlayerPos, owner.GetPosition()) > m_FullSyncMaxDistSq) return false;
         string devId = LFPG_DeviceAPI.GetDeviceId(owner);
         string json = LFPG_DeviceAPI.GetWiresJSON(owner);
         LFPG_WireOwnerBase wireOwner = LFPG_WireOwnerBase.Cast(owner);
@@ -2219,11 +2223,12 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         rpc.Write(generation);
         bool guaranteed = true;
 		if (!m_FullSyncPlayer)
-			return;
+			return false;
 		PlayerIdentity recipient = m_FullSyncPlayer.GetIdentity();
 		if (!recipient)
-			return;
+			return false;
 		rpc.Send(m_FullSyncPlayer, LFPG_RPC_CHANNEL, guaranteed, recipient);
+		return true;
     }
     protected void LFPG_ProcessFullSyncSpread()
     {
@@ -2240,15 +2245,19 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             LFPG_StartNextFullSync();
             return;
         }
+        // Sending has its own budget. Sharing it with the devices that are out of range
+        // made one player wait 50 s on a map with 2000 devices, and the next one behind.
         int examined = 0;
-        while (examined < LFPG_FULLSYNC_SENDS_PER_TICK && m_FullSyncOwnerCursor < m_FullSyncOwners.Count())
+        int sent = 0;
+        while (sent < LFPG_FULLSYNC_SENDS_PER_TICK && examined < LFPG_FULLSYNC_EXAMINES_PER_TICK && m_FullSyncOwnerCursor < m_FullSyncOwners.Count())
         {
             EntityAI owner = m_FullSyncOwners[m_FullSyncOwnerCursor];
             m_FullSyncOwnerCursor = m_FullSyncOwnerCursor + 1;
             examined = examined + 1;
-            LFPG_SendFullSyncOwner(owner);
+            if (LFPG_SendFullSyncOwner(owner))
+                sent = sent + 1;
         }
-        while (examined < LFPG_FULLSYNC_SENDS_PER_TICK && m_FullSyncOwnerCursor >= m_FullSyncOwners.Count() && m_FullSyncVanillaCursor < m_FullSyncVanillaIds.Count())
+        while (sent < LFPG_FULLSYNC_SENDS_PER_TICK && examined < LFPG_FULLSYNC_EXAMINES_PER_TICK && m_FullSyncOwnerCursor >= m_FullSyncOwners.Count() && m_FullSyncVanillaCursor < m_FullSyncVanillaIds.Count())
         {
             string vanillaId = m_FullSyncVanillaIds[m_FullSyncVanillaCursor];
             m_FullSyncVanillaCursor = m_FullSyncVanillaCursor + 1;
@@ -2257,6 +2266,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             if (!vanillaObj) continue;
             if (LFPG_WorldUtil.DistSq(m_FullSyncPlayerPos, vanillaObj.GetPosition()) > m_FullSyncMaxDistSq) continue;
             SendVanillaWiresTo(m_FullSyncPlayer, vanillaId, vanillaObj);
+            sent = sent + 1;
         }
         if (m_FullSyncOwnerCursor >= m_FullSyncOwners.Count() && m_FullSyncVanillaCursor >= m_FullSyncVanillaIds.Count())
             LFPG_StartNextFullSync();
@@ -3231,8 +3241,8 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         summary = summary + " devices=" + deviceCount.ToString();
         summary = summary + " owners_pruned=" + m_ValidationOwnersPruned.ToString();
         LFPG_Util.Info(summary);
-        if (m_FullSyncPendingPlayers.Count() > 0)
-            LFPG_StartNextFullSync();
+        // The spread resumes the sync this validation paused, or starts the queue.
+        // Starting the next player here dropped the rest of the paused one.
     }
     protected void LFPG_ProcessStartupValidationSlice()
     {
@@ -4423,15 +4433,15 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected void LFPG_TickSolarPanels()
     {
         #ifdef SERVER
-        bool prevSun = m_SolarHasSun;
         LFPG_ComputeSunState();
-        if (m_SolarHasSun == prevSun)
-            return;
         int total = m_RegisteredSolars.Count();
         if (total == 0)
             return;
+        // Every panel is compared with the sun, not only on the dawn or dusk edge: one
+        // that ended up in the wrong state used to keep it until the next edge.
         int i;
         int updated = 0;
+        bool wantedOn;
         LFPG_SolarPanel panel;
         for (i = 0; i < total; i = i + 1)
         {
@@ -4440,10 +4450,23 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             panel = LFPG_SolarPanel.Cast(m_RegisteredSolars[i]);
             if (!panel)
                 continue;
-            panel.LFPG_UpdateSunState(m_SolarHasSun);
+            wantedOn = m_SolarHasSun;
+            if (panel.IsRuined())
+                wantedOn = false;
+            if (panel.LFPG_GetSourceOn() == wantedOn)
+                continue;
+            if (updated >= LFPG_SOLAR_UPDATES_PER_TICK)
+            {
+                // The rest go on the next scheduler tick, not 15 s later.
+                m_SchedSolarMs = LFPG_SOLAR_CHECK_MS - LFPG_SERVER_SCHEDULER_TICK_MS;
+                break;
+            }
+            panel.LFPG_UpdateSunState(wantedOn);
             updated = updated + 1;
         }
-        string msg = "[Solar] Sun changed to ";
+        if (updated == 0)
+            return;
+        string msg = "[Solar] Sun is ";
         msg = msg + m_SolarHasSun.ToString();
         msg = msg + ", updated ";
         msg = msg + updated.ToString();
@@ -4614,7 +4637,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             if (!castSpr)
                 continue;
             castSpr.LFPG_SetHasWaterSource(false);
-            castSpr.LFPG_SetSprinklerActive(false);
         }
         int t1Total = m_RegisteredT1Pumps.Count();
         LFPG_WaterPump castT1;
@@ -4805,6 +4827,16 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 }
                 curT2B.LFPG_SetTankLevel(level);
             }
+        }
+        // Only the ones no pump reached go off. Switching all of them off before the pump
+        // loops sent every working sprinkler to the clients again once a minute.
+        for (i = 0; i < m_RegisteredSprinklers.Count(); i = i + 1)
+        {
+            castSpr = LFPG_Sprinkler.Cast(m_RegisteredSprinklers[i]);
+            if (!castSpr)
+                continue;
+            if (!castSpr.LFPG_GetHasWaterSource())
+                castSpr.LFPG_SetSprinklerActive(false);
         }
         #endif
     }
@@ -5741,7 +5773,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             sprinklerDevice = LFPG_Sprinkler.Cast(m_RegisteredSprinklers[sprinklerIndex]);
             if (sprinklerDevice)
             {
-                if (sprinklerDevice.LFPG_GetSprinklerActive())
+                if (sprinklerDevice.LFPG_IsSpraying())
                 {
                     sprinklerPhaseActive = true;
                     break;
@@ -5759,7 +5791,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             sprinklerDevice = LFPG_Sprinkler.Cast(m_RegisteredSprinklers[sprinklerIndex]);
             if (!sprinklerDevice)
                 continue;
-            if (!sprinklerDevice.LFPG_GetSprinklerActive())
+            if (!sprinklerDevice.LFPG_IsSpraying())
                 continue;
             hasPlayerCell = LFPG_HasPlayerCellNear(sprinklerDevice.GetPosition(), LFPG_SPRINKLER_RADIUS);
             if (!hasPlayerCell)

@@ -42,7 +42,11 @@ class LFPG_SolarPanel : LFPG_WireOwnerBase
     // applied, so restore side effects are safe here.
     override void LFPG_RegisterWithNetworkManager(LFPG_NetworkManager nm)
     {
-        if (nm) nm.RegisterSolar(this);
+        if (nm)
+        {
+            nm.RegisterSolar(this);
+            LFPG_UpdateSunState(nm.LFPG_GetCachedSunState());
+        }
         // F6 B1 sweep entry point: runs after persistence is applied, so the
         // restored ON state is readable here (review blocker B1: without
         // this call the solar resume never runs).
@@ -144,10 +148,13 @@ class LFPG_SolarPanel : LFPG_WireOwnerBase
             if (nm) nm.RequestPropagate(m_DeviceId);
         }
 
-        string sunMsg = "[LFPG_SolarPanel] Sun state updated: m_SourceOn=" + m_SourceOn.ToString();
-        sunMsg = sunMsg + " id=";
-        sunMsg = sunMsg + m_DeviceId;
-        LFPG_Util.Info(sunMsg);
+        if (LFPG_LOG_LEVEL >= 2)
+        {
+            string sunMsg = "[LFPG_SolarPanel] Sun state updated: m_SourceOn=" + m_SourceOn.ToString();
+            sunMsg = sunMsg + " id=";
+            sunMsg = sunMsg + m_DeviceId;
+            LFPG_Util.Debug(sunMsg);
+        }
         #endif
     }
 
@@ -193,16 +200,8 @@ class LFPG_SolarPanel : LFPG_WireOwnerBase
         #endif
     }
 
-    override void LFPG_OnWiresCut()
-    {
-        #ifdef SERVER
-        if (m_SourceOn)
-        {
-            m_SourceOn = false;
-            SetSynchDirty();
-        }
-        #endif
-    }
+    // LFPG_OnWiresCut is not overridden: m_SourceOn is the sun, not the wiring. Clearing
+    // it left a panel that was moved and wired again dead until the next dawn.
 
     // ---- Extra persistence: m_SourceOn ----
     override void LFPG_OnStoreSaveDevice(ParamsWriteContext ctx)
@@ -212,7 +211,10 @@ class LFPG_SolarPanel : LFPG_WireOwnerBase
 
     override bool LFPG_OnStoreLoadDevice(ParamsReadContext ctx, int deviceVer)
     {
-        if (!ctx.Read(m_SourceOn))
+        // Read only to keep old saves aligned. The sun decides: the flag saved before a
+        // restart left panels generating at night, or dead by day, until the next edge.
+        bool savedSourceOn = false;
+        if (!ctx.Read(savedSourceOn))
         {
             string errSrc = "[LFPG_SolarPanel] OnStoreLoad: failed to read m_SourceOn for " + m_DeviceId;
             LFPG_Util.Error(errSrc);

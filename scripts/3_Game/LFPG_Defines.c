@@ -295,6 +295,7 @@ static const int   LFPG_VANILLA_UNRESOLVED_DELETE_STRIKES = 3;
 static const float LFPG_VANILLA_RELINK_RADIUS = 0.40;  // conservative relink scan for shifted vanilla targets (superset of the 0.25 m resolve radius, unique-candidate-only)
 static const float LFPG_VANILLA_FLUSH_S = 5.0;
 static const int   LFPG_FULLSYNC_SENDS_PER_TICK = 4;
+static const int   LFPG_FULLSYNC_EXAMINES_PER_TICK = 128;  // devices checked for range per tick; out of range ones send nothing
 static const int   LFPG_STARTUP_VALIDATE_OWNERS_PER_TICK = 16;
 static const int   LFPG_REMOTE_PAIR_CAP = 32;
 
@@ -728,6 +729,7 @@ static const bool LFPG_DIAG_PT_CHAIN = false;
 // Moved from LFPG_SolarPanel per-panel constants to shared defines.
 // NetworkManager runs a single timer that updates all solar panels atomically.
 static const int   LFPG_SOLAR_CHECK_MS   = 15000;  // check interval (ms)
+static const int   LFPG_SOLAR_UPDATES_PER_TICK = 16;  // panels switched per scheduler tick at dawn and dusk
 static const int   LFPG_SOLAR_DAWN_HOUR  = 6;      // daylight start hour
 static const int   LFPG_SOLAR_DUSK_HOUR  = 20;     // daylight end hour
 
