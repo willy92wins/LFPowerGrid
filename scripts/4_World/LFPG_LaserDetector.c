@@ -181,6 +181,7 @@ class LFPG_LaserDetector : LFPG_WireOwnerBase
 
     // T2: stable beam maintenance state. No allocation in the 300ms path.
     protected static const int LFPG_LASER_MAINTENANCE_MS = 6900;
+    protected static const int LFPG_LASER_NEAR_REFRESH_MS = 1000;
     protected bool m_BeamTransformValid = false;
     protected vector m_LastBeamStart;
     protected vector m_LastBeamDirection;
@@ -345,6 +346,17 @@ class LFPG_LaserDetector : LFPG_WireOwnerBase
         if (nowMs >= m_NextBeamMaintenanceMs)
             return true;
         return false;
+    }
+
+    // Whatever cut the beam short (a door, someone walking by) may be gone, and until the
+    // maintenance pass a player on foot could cross the missing part unseen.
+    bool LFPG_IsShortBeamRefreshDue(int nowMs)
+    {
+        if (!m_PoweredNet)
+            return false;
+        if (m_BeamLength >= LFPG_LASER_BEAM_RANGE_M)
+            return false;
+        return nowMs >= m_NextBeamMaintenanceMs - LFPG_LASER_MAINTENANCE_MS + LFPG_LASER_NEAR_REFRESH_MS;
     }
 
     bool LFPG_UpdateBeamRaycast()

@@ -1257,6 +1257,13 @@ class LFPG_SorterLogic
 
 				ilDst.SetCargo(container, cItem, 0, placedRow[idx], placedCol[idx], placedFlip[idx]);
 
+				// Already there. Moving it anyway sent every item to the clients on each click.
+				if (ilSrc.CompareLocationOnly(ilDst) && ilSrc.GetFlip() == ilDst.GetFlip())
+				{
+					done[idx] = true;
+					continue;
+				}
+
 				moveOk = GameInventory.LocationSyncMoveEntity(ilSrc, ilDst);
                 if (moveOk)
                 {

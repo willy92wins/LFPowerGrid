@@ -157,7 +157,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected int m_PlayerDetectCounter;
     protected static const float LFPG_PLAYER_CELL_SIZE_M = 10.0;
 	protected bool m_PlayerCellsBuiltThisTurn = false;
-	protected ref map<string, int> m_PlayerCellIndex;
+	protected ref map<int, int> m_PlayerCellIndex;
     protected ref array<Man> m_PlayerCellPlayers;
     protected ref array<int> m_PlayerCellMembership;
     protected ref array<int> m_PlayerCellX;
@@ -329,7 +329,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_SorterMoveDestinationLocation = new InventoryLocation;
 		m_BatteryRebuildGeneration = new map<string, float>;
 		m_BatteryRebuildDemand = new map<string, float>;
-		m_PlayerCellIndex = new map<string, int>;
+		m_PlayerCellIndex = new map<int, int>;
         m_PlayerCellPlayers = new array<Man>;
         m_PlayerCellMembership = new array<int>;
         m_PlayerCellX = new array<int>;
@@ -5887,6 +5887,12 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             m_SprinklerPhaseCursor = 0;
         #endif
     }
+    // Every detector asks for up to 16 cells several times a second: a number instead of
+    // "x|z" avoids building those strings. Unique for cells within +-16383 (163 km).
+    protected int LFPG_PlayerCellKey(int cellX, int cellZ)
+    {
+        return (cellX + 16384) * 32768 + cellZ + 16384;
+    }
     protected void LFPG_RebuildPlayerCells()
     {
 		if (m_PlayerCellsBuiltThisTurn)
@@ -5930,11 +5936,15 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             cellX = Math.Floor(playerPos[0] / LFPG_PLAYER_CELL_SIZE_M);
             cellZ = Math.Floor(playerPos[2] / LFPG_PLAYER_CELL_SIZE_M);
             cellIndex = -1;
-			string cellKey = cellX.ToString() + "|" + cellZ.ToString();
-			if (!m_PlayerCellIndex.Find(cellKey, cellIndex))
+			bool cellKeyed = cellX > -16384 && cellX < 16384 && cellZ > -16384 && cellZ < 16384;
+			int cellKey = 0;
+			if (cellKeyed)
+				cellKey = LFPG_PlayerCellKey(cellX, cellZ);
+			if (!cellKeyed || !m_PlayerCellIndex.Find(cellKey, cellIndex))
 			{
                 cellIndex = m_PlayerCellX.Count();
-				m_PlayerCellIndex.Set(cellKey, cellIndex);
+				if (cellKeyed)
+					m_PlayerCellIndex.Set(cellKey, cellIndex);
                 m_PlayerCellX.Insert(cellX);
                 m_PlayerCellZ.Insert(cellZ);
                 m_PlayerCellStart.Insert(0);
@@ -5983,7 +5993,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         int dz;
         int queryX;
         int queryZ;
-        string cellKey;
         int cellTotal;
         int memberIndex;
         int memberEnd;
@@ -5995,9 +6004,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         minCellZ = Math.Floor((center[2] - radius) / LFPG_PLAYER_CELL_SIZE_M);
         maxCellZ = Math.Floor((center[2] + radius) / LFPG_PLAYER_CELL_SIZE_M);
         cellTotal = m_PlayerCellX.Count();
-        // Half-range guards keep subtraction and coordinate addition in int range.
+        // The index only holds cells that LFPG_PlayerCellKey can tell apart.
         // Outside this range the original linear query remains authoritative.
-        if (minCellX <= maxCellX && minCellZ <= maxCellZ && minCellX > -1073741824 && maxCellX < 1073741823 && minCellZ > -1073741824 && maxCellZ < 1073741823)
+        if (minCellX <= maxCellX && minCellZ <= maxCellZ && minCellX > -16384 && maxCellX < 16384 && minCellZ > -16384 && maxCellZ < 16384)
         {
             width = maxCellX - minCellX + 1;
             height = maxCellZ - minCellZ + 1;
@@ -6014,8 +6023,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 for (dz = 0; dz < height; dz = dz + 1)
                 {
                     queryZ = minCellZ + dz;
-                    cellKey = queryX.ToString() + "|" + queryZ.ToString();
-                    if (m_PlayerCellIndex.Find(cellKey, cellIndex))
+                    if (m_PlayerCellIndex.Find(LFPG_PlayerCellKey(queryX, queryZ), cellIndex))
                         m_PlayerQueryCells.Insert(cellIndex);
                 }
             }
@@ -6183,8 +6191,19 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 candidateCount = LFPG_CollectPlayerCandidates(laser.GetPosition(), LFPG_LASER_BEAM_RANGE_M + LFPG_LASER_VEHICLE_REACH_M);
                 laserEvaluated = laserEvaluated + 1;
                 if (candidateCount == 0)
+                {
                     laserDormant = laserDormant + 1;
+                    // Nobody near and already closed: nothing can change.
+                    if (!laser.LFPG_IsGateOpen())
+                        continue;
+                }
                 stateChanged = laser.LFPG_EvaluateCrossing(m_PlayerCandidates);
+                // After evaluating, so measuring now cannot hide someone who is crossing.
+                if (candidateCount > 0 && laser.LFPG_IsShortBeamRefreshDue(nowMs))
+                {
+                    laser.LFPG_UpdateBeamRaycast();
+                    raycasts = raycasts + 1;
+                }
                 if (stateChanged)
                 {
                     deviceId = laser.LFPG_GetDeviceId();
@@ -6226,7 +6245,11 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 candidateCount = LFPG_CollectPlayerCandidates(pad.GetPosition(), 1.0);
                 padEvaluated = padEvaluated + 1;
                 if (candidateCount == 0)
+                {
                     padDormant = padDormant + 1;
+                    if (!pad.LFPG_IsGateOpen())
+                        continue;
+                }
                 stateChanged = pad.LFPG_EvaluatePresence(m_PlayerCandidates);
                 if (stateChanged)
                 {
@@ -6269,7 +6292,11 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 candidateCount = LFPG_CollectPlayerCandidates(sensor.GetPosition(), LFPG_SENSOR_RANGE_M);
                 sensorEvaluated = sensorEvaluated + 1;
                 if (candidateCount == 0)
+                {
                     sensorDormant = sensorDormant + 1;
+                    if (!sensor.LFPG_IsGateOpen())
+                        continue;
+                }
                 stateChanged = sensor.LFPG_EvaluateDetection(m_PlayerCandidates);
                 if (stateChanged)
                 {
