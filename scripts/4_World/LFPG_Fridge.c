@@ -185,7 +185,7 @@ class LFPG_Fridge : LFPG_DeviceBase
             ledTarget = 1;
         }
 
-        if (ledTarget != m_PrevLedState)
+        if (ledTarget != m_PrevLedState || m_LFPG_ForceRepaint)
         {
             m_PrevLedState = ledTarget;
             if (ledTarget == 1)

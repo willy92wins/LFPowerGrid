@@ -214,7 +214,7 @@ class LFPG_Heater : LFPG_DeviceBase
             stateChanged = true;
         m_PrevSyncState = syncState;
 
-        if (glowTarget != m_PrevGlowState)
+        if (glowTarget != m_PrevGlowState || m_LFPG_ForceRepaint)
         {
             m_PrevGlowState = glowTarget;
 

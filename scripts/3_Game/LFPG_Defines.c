@@ -591,6 +591,11 @@ static const int   LFPG_DEVICE_SYNC_CHUNK_SPACING_MS = 600;
 static const int   LFPG_DEVICE_SYNC_BATCH_MAX = 64;
 static const int   LFPG_WIRE_DELTA_MAX_ENTRIES = 64;
 
+// ---- Client repaint after stream-in ----
+// The engine puts the config materials back shortly after the first sync of a device (0.1 s measured on LAN).
+static const int   LFPG_STREAM_IN_REPAINT_MS = 1000;
+static const int   LFPG_STREAM_IN_REPAINT_LATE_MS = 5000;
+
 // ---- Culling and visibility ----
 static const float LFPG_CULL_DISTANCE_M      = 50.0;   // max render distance for cables
 static const float LFPG_CULL_TICK_S          = 2.0;    // seconds between culling rechecks
