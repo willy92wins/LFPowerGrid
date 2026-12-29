@@ -183,7 +183,7 @@ class LFPG_BTCPriceFetcher
     }
 
     // ---- Tick (called from NetworkManager timer) ----
-    // Called every LFPG_BTC_PRICE_CHECK_MS (60s).
+    // Called every refreshSeconds (LF_BTCAtm.json, default 60s).
     void Tick()
     {
         #ifdef SERVER

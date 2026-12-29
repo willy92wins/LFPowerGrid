@@ -395,7 +395,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             if (m_BTCPriceFetcher)
             {
                 m_BTCPriceFetcher.Init();
-                m_SchedBtcIntervalMs = LFPG_BTC_PRICE_CHECK_MS;
+                m_SchedBtcIntervalMs = LFPG_BTCConfig.GetRefreshMs();
                 string btcInitMsg = "[NM] BTC Price fetcher initialized, tick every ";
                 btcInitMsg = btcInitMsg + m_SchedBtcIntervalMs.ToString();
                 btcInitMsg = btcInitMsg + "ms";
