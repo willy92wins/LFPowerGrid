@@ -25,7 +25,9 @@
 
 class LFPG_GhostRadio : TransmitterBase
 {
-    // Give CompEM pseudo-infinite energy so CanWork() returns true.
+    // Energy without consumption, so CanWork() stays true. PersonalRadio declares no
+    // energyStorageMax: the first consumption would clamp the stored energy to 0 and
+    // OnSwitchOn would switch the ghost off again.
     override void EEInit()
     {
         super.EEInit();
@@ -34,6 +36,7 @@ class LFPG_GhostRadio : TransmitterBase
         ComponentEnergyManager cem = GetCompEM();
         if (cem)
         {
+            cem.SetEnergyUsage(0.0);
             cem.SetEnergy(9999);
         }
         #endif

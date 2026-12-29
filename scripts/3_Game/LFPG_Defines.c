@@ -172,9 +172,7 @@ static const float LFPG_PREVIEW_LINE_WIDTH     = 3.0;    // v0.7.38 (L1): previe
 
 // ---- Load calculation (v0.7.8, Sprint 4.3: active in graph propagation) ----
 // LoadRatio = totalDemand / sourceCapacity.
-// These thresholds drive cable visual state on both server (graph) and client (renderer).
-// v1.0: WARNING removed — binary overload (all-off when demand > capacity).
-static const float LFPG_LOAD_CRITICAL_THRESHOLD = 1.00;   // >= 100% = OVERLOADED
+// v1.0: binary overload (all-off when demand > capacity): LFPG_ElecNode.m_Overloaded.
 
 // Default values (used when device doesn't declare custom values).
 // LFPG devices override via LFPG_GetCapacity / LFPG_GetConsumption.
@@ -682,7 +680,8 @@ static const int   LFPG_CABLE_DECORATOR_BUDGET = 64;  // endcaps + joints per fr
 
 // ---- Retry system ----
 static const int   LFPG_RETRY_MAX            = 5;      // max retry attempts for deferred wires
-static const float LFPG_RETRY_TICK_S         = 2.0;    // seconds between retry ticks
+static const float LFPG_RETRY_TICK_S         = 2.0;    // seconds between retry passes
+static const int   LFPG_RETRY_BUILDS_PER_FRAME = 4;    // queued wires built per frame during a pass
 static const float LFPG_RETRY_BUDGET_TTL_S   = 60.0;   // v0.7.38 (M11): TTL for BUDGET retries
 
 // ---- Reconciliation system (v0.7.38, Audit #1 mitigation) ----

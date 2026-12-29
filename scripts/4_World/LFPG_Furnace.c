@@ -149,7 +149,8 @@ class LFPG_Furnace : LFPG_WireOwnerBase
             m_UTSSettings = new UniversalTemperatureSourceSettings();
             m_UTSSettings.m_Updateable = true;
             m_UTSSettings.m_ManualUpdate = false;
-            float utsInterval = 3.0;
+            // Different periods, like the heater, so they do not update in the same frame.
+            float utsInterval = Math.RandomFloat(3.0, 3.5);
             m_UTSSettings.m_UpdateInterval = utsInterval;
             m_UTSSettings.m_RangeFull = st.FurnaceHeatFullWarmthRadiusM;
             m_UTSSettings.m_RangeMax = st.FurnaceHeatFadeOutRadiusM;

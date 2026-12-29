@@ -23,6 +23,7 @@
 
 class LFPG_GhostPASBroadcaster : Land_Radio_PanelPAS
 {
+    // No consumption, for the same reason as LFPG_GhostRadio.
     override void EEInit()
     {
         super.EEInit();
@@ -31,6 +32,7 @@ class LFPG_GhostPASBroadcaster : Land_Radio_PanelPAS
         ComponentEnergyManager cem = GetCompEM();
         if (cem)
         {
+            cem.SetEnergyUsage(0.0);
             cem.SetEnergy(9999);
         }
         #endif

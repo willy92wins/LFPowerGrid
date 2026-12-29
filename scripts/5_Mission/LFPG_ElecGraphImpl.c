@@ -2361,7 +2361,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
             if (node.m_RequeueCount > LFPG_MAX_REQUEUE_PER_EPOCH)
             {
-                // A circuit wired back into itself gets here on every tick for as long as it exists.
+                // The node is not lost: it waits for the next epoch. One line every 10 s is enough.
                 int requeueNowMs = g_Game.GetTime();
                 if (requeueNowMs >= m_NextRequeueWarnMs)
                 {
@@ -3403,8 +3403,9 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
                 if (loadDelta > LFPG_LOAD_TELEM_DELTA)
                 {
+                    // A source charging a battery runs at 100 % without being overloaded.
                     loadState = "NORMAL";
-                    if (node.m_LoadRatio >= LFPG_LOAD_CRITICAL_THRESHOLD)
+                    if (node.m_Overloaded)
                     {
                         loadState = "OVERLOADED";
                     }

@@ -671,9 +671,10 @@ class LFPG_ElectricStove : LFPG_DeviceBase
     // already handled by LFPG_DeviceBase (all return false).
     // The KIT gets heavy behavior from itemBehaviour=2 in config.
 
-    // Prevent CE temperature system from messing with our device
+    // While a burner heats, the stove drives the temperature of the cookware. With every
+    // burner off the engine must cool it, as vanilla does with a gas stove that is off.
     override bool IsSelfAdjustingTemperature()
     {
-        return m_PoweredNet;
+        return m_PoweredNet && m_BurnerMask != 0;
     }
 };
