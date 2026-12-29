@@ -75,6 +75,14 @@ class LFPG_WiringClient
     protected static const float SYNC_COOLDOWN_SEC = 5.0;
     protected static float s_LastSyncRequestMs = -99999.0;
 
+    // A full sync covers cull + 20 m around the player and live changes arrive by themselves
+    // after it. While the player stays inside those 20 m, asking again for every cable only
+    // repeats the same data, and the server holds back live changes until it is all sent.
+    protected static const float SYNC_REFRESH_SEC = 300.0;
+    protected static const float SYNC_REFRESH_MOVE_M = 20.0;
+    protected static vector s_LastSyncPos;
+    protected static bool s_SyncCurrent;
+
     // v0.7.12 (B2): Cached semáforo status for Finish pre-validation (B3)
     protected int m_LastPreConnectStatus;
     protected string m_LastPreConnectReason;
@@ -182,6 +190,7 @@ class LFPG_WiringClient
             m_PrefixSpanCaches.Clear();
         m_PrefixCacheValid = false;
         s_LastSyncRequestMs = -99999.0;
+        s_SyncCurrent = false;
     }
 
     // ---- Public API ----
@@ -279,7 +288,8 @@ class LFPG_WiringClient
         m_Waypoints.Clear();
         m_PrefixCacheValid = false;
 
-        RequestFullSync();
+        if (!IsFullSyncCurrent())
+            RequestFullSync();
 
         LFPG_Diag.ServerEcho("[WiringClient] Session STARTED devId=" + srcDeviceId + " port=" + srcPort + " dir=" + srcPortDir.ToString());
     }
@@ -1084,6 +1094,8 @@ class LFPG_WiringClient
         if (!player) return false;
 
         s_LastSyncRequestMs = nowMs;
+        s_LastSyncPos = player.GetPosition();
+        s_SyncCurrent = false;
 
         ScriptRPC rpc = new ScriptRPC();
         rpc.Write((int)LFPG_RPC_SubId.REQUEST_FULL_SYNC);
@@ -1091,6 +1103,34 @@ class LFPG_WiringClient
 
         LFPG_Util.Info("[FullSync] Requested (elapsed=" + elapsedSec.ToString() + "s)");
         return true;
+    }
+
+    // The server drops a request without telling when another action is too recent, so only
+    // its answer (the settings message that follows every full sync) counts.
+    static void OnFullSyncAccepted()
+    {
+        s_SyncCurrent = true;
+    }
+
+    // Called every cull tick: leaving the area even once means changes may have been missed.
+    static void TrackFullSyncArea(vector playerPos)
+    {
+        if (s_SyncCurrent && LFPG_WorldUtil.DistSq(playerPos, s_LastSyncPos) > SYNC_REFRESH_MOVE_M * SYNC_REFRESH_MOVE_M)
+            s_SyncCurrent = false;
+    }
+
+    protected static bool IsFullSyncCurrent()
+    {
+        if (!s_SyncCurrent)
+            return false;
+        float nowMs = g_Game.GetTime();
+        float elapsedSec = (nowMs - s_LastSyncRequestMs) * 0.001;
+        return (elapsedSec < SYNC_REFRESH_SEC);
+    }
+
+    float GetLastFinishMs()
+    {
+        return m_LastFinishMs;
     }
 };
 #endif

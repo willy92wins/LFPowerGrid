@@ -2340,6 +2340,7 @@ class LFPG_CableRenderer
         if (!player) return;
 
         vector pp = player.GetPosition();
+        LFPG_WiringClient.TrackFullSyncArea(pp);
         float bubbleM = m_DeviceBubbleM;
 
         // v0.7.9: prepare deferred removal list for ghost owners

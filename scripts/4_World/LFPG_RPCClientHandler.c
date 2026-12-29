@@ -91,6 +91,7 @@ class LFPG_RPCClientHandler
         if (!ctx.Read(hideFlag)) return;
 
         LFPG_CableRenderer.SetServerHideCablesNoReel(hideFlag);
+        LFPG_WiringClient.OnFullSyncAccepted();
 
         Print("[LFPG] Server settings received: HideCablesWithoutReel=" + hideFlag.ToString());
     }
