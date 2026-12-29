@@ -777,6 +777,18 @@ class LFPG_RPCServerHandlerImpl
 		return true;
 	}
 
+	// True when one of these wires already ends in the requested port.
+	protected static bool FinishWiringEndsInPort(array<ref LFPG_WireData> wires, string dstId, string dstPort)
+	{
+		for (int wireIndex = 0; wireIndex < wires.Count(); wireIndex = wireIndex + 1)
+		{
+			LFPG_WireData wire = wires[wireIndex];
+			if (wire && wire.m_TargetDeviceId == dstId && IncomingPortIndexKey(wire.m_TargetPort) == dstPort)
+				return true;
+		}
+		return false;
+	}
+
 	protected static bool FinishWiringCollect(LFPG_FinishWiringState finish, EntityAI srcObj, string srcId, string srcPort, string dstId, string dstPort, string creatorId, bool allowOthers)
 	{
 		if (creatorId == "")
@@ -791,11 +803,29 @@ class LFPG_RPCServerHandlerImpl
 		for (int deviceIndex = 0; deviceIndex < devices.Count(); deviceIndex = deviceIndex + 1)
 		{
 			EntityAI device = devices[deviceIndex];
-			if (!device || !LFPG_DeviceAPI.HasWireStore(device))
+			if (!device)
 				continue;
-			string deviceId = LFPG_DeviceAPI.GetDeviceId(device);
-			if (deviceId == "")
+			string deviceId = "";
+			array<ref LFPG_WireData> deviceWires = null;
+			LFPG_WireOwnerBase wireOwner = LFPG_WireOwnerBase.Cast(device);
+			if (wireOwner)
+			{
+				deviceId = wireOwner.LFPG_GetDeviceId();
+				deviceWires = wireOwner.LFPG_GetWires();
+			}
+			else
+			{
+				if (!LFPG_DeviceAPI.HasWireStore(device))
+					continue;
+				deviceId = LFPG_DeviceAPI.GetDeviceId(device);
+				deviceWires = LFPG_DeviceAPI.GetDeviceWires(device);
+			}
+			if (deviceId == "" || !deviceWires)
 				return false;
+			// This runs for every wire owner on the server each time a cable is placed.
+			// Owners that take no part in it are left out before any state is created.
+			if (deviceId != srcId && !FinishWiringEndsInPort(deviceWires, dstId, dstPort))
+				continue;
 			if (!FinishWiringCollectOwner(finish, device, deviceId, true, srcId, srcPort, dstId, dstPort, creatorId, allowOthers))
 				return false;
 		}
