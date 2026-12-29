@@ -1026,6 +1026,38 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         UntrackVanillaCharger(deviceId);
         m_NodeCount = m_Nodes.Count();
     }
+
+	// Every node left in the component was joined to the removed device through one
+	// of its former neighbours, so relabelling from each of them covers all of it.
+	protected void SplitComponentAfterRemoval(int oldComponentId, array<string> formerNeighbors)
+	{
+		m_ComponentSizes.Remove(oldComponentId);
+		int neighborIndex;
+		for (neighborIndex = 0; neighborIndex < formerNeighbors.Count(); neighborIndex = neighborIndex + 1)
+		{
+			string partStartId = formerNeighbors[neighborIndex];
+			ref LFPG_ElecNode partStartNode;
+			if (!m_Nodes.Find(partStartId, partStartNode) || !partStartNode)
+				continue;
+			if (partStartNode.m_ComponentId != oldComponentId)
+				continue;
+
+			int partSize = CountComponentLimited(partStartId, m_NodeCount + 1);
+			int partComponentId = m_NextComponentId;
+			m_NextComponentId = m_NextComponentId + 1;
+			if (LFPG_PERF_PROBE)
+				LFPG_PerfProbe.CountMapSweep("m_WdgVisited", m_WdgVisited.Count(), m_WdgVisited.Count());
+			int partVisitedIndex;
+			for (partVisitedIndex = 0; partVisitedIndex < m_WdgVisited.Count(); partVisitedIndex = partVisitedIndex + 1)
+			{
+				string partVisitedId = m_WdgVisited.GetKey(partVisitedIndex);
+				ref LFPG_ElecNode partVisitedNode;
+				if (m_Nodes.Find(partVisitedId, partVisitedNode) && partVisitedNode)
+					partVisitedNode.m_ComponentId = partComponentId;
+			}
+			m_ComponentSizes.Set(partComponentId, partSize);
+		}
+	}
 #endif
 
     override void OnDeviceRemoved(string deviceId)
@@ -1042,6 +1074,11 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         bool hadIncoming = m_Incoming.Find(deviceId, inEdges);
         if (!hadNode && !hadOutgoing && !hadIncoming)
             return;
+
+        bool componentsWereClean = !m_ComponentsDirty;
+        int oldComponentId = -1;
+        if (hadNode && removedNode)
+            oldComponentId = removedNode.m_ComponentId;
 
         ref array<string> affectedNeighbors = new array<string>;
 
@@ -1095,7 +1132,12 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             MarkNodeDirty(affectedNeighbors[ai], LFPG_DIRTY_TOPOLOGY);
         }
 
-        m_ComponentsDirty = true;
+        // Only the component that held this device can split. Marking every
+        // component dirty would recount all networks for one removed device.
+        if (componentsWereClean && oldComponentId >= 0)
+            SplitComponentAfterRemoval(oldComponentId, affectedNeighbors);
+        else
+            m_ComponentsDirty = true;
         #endif
     }
 

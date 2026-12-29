@@ -827,6 +827,14 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             for (pendingPowerIndex = 0; pendingPowerIndex < m_CutPendingPowerOff.Count(); pendingPowerIndex = pendingPowerIndex + 1)
             {
                 string pendingPowerId = m_CutPendingPowerOff.GetKey(pendingPowerIndex);
+                // A neighbour that still has wires keeps its node, and propagation
+                // writes its real state: forcing it off would blink a device that
+                // has another feed. Marked again in case a tick already ran since the cut.
+                if (m_Graph && !m_GraphFullRebuildRequired && m_Graph.GetNode(pendingPowerId))
+                {
+                    m_Graph.MarkNodeDirty(pendingPowerId, LFPG_DIRTY_TOPOLOGY);
+                    continue;
+                }
                 EntityAI pendingPowerDevice = LFPG_DeviceRegistry.Get().FindById(pendingPowerId);
                 if (!pendingPowerDevice)
                     pendingPowerDevice = LFPG_DeviceAPI.ResolveVanillaDevice(pendingPowerId);
@@ -851,7 +859,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             }
             return;
         }
-        if (cutGraphRebuild || m_GraphFullRebuildRequired)
+        // OnDeviceRemoved already took the cut device out of the graph and marked its
+        // neighbours, so a cut only rebuilds everything when its data was not trusted.
+        if (m_GraphFullRebuildRequired)
         {
 			CaptureBatteryGraphState();
             m_Graph.PostBulkRebuild(this);
@@ -1207,6 +1217,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     {
         #ifdef SERVER
         int removed = 0;
+        bool vanillaStoreChanged = false;
         bool filterByCreator = !allowOthers;
         if (filterByCreator && creatorId == "")
             return 0;
@@ -1328,6 +1339,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 }
                 if (vChanged)
                 {
+                    vanillaStoreChanged = true;
                     EntityAI vObj = LFPG_DeviceRegistry.Get().FindById(ownerId);
                     if (vObj)
                     {
@@ -1344,7 +1356,8 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 m_ReverseIdx.Remove(rKey);
                 m_ReverseOwners.Remove(rKey);
             }
-            MarkVanillaDirty();
+            if (vanillaStoreChanged)
+                MarkVanillaDirty();
             if (!m_CutAllGraphBatchActive)
                 FlushBroadcasts();
         }
@@ -2707,6 +2720,8 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 }
                 vw = vw - 1;
             }
+            if (vWires.Count() > 0)
+                MarkVanillaDirty();
             vWires.Clear();
             anyChanged = true;
         }
@@ -2735,6 +2750,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         int ni;
         for (ni = 0; ni < neighborIds.Count(); ni = ni + 1)
         {
+            // Still wired: removing its wire marked it, propagation writes its state.
+            if (m_Graph && !m_GraphFullRebuildRequired && m_Graph.GetNode(neighborIds[ni]))
+                continue;
             EntityAI neighborDev = LFPG_DeviceRegistry.Get().FindById(neighborIds[ni]);
             if (!neighborDev)
             {
@@ -2749,17 +2767,13 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         if (anyChanged)
         {
-            MarkVanillaDirty();
             PostBulkRebuildAndPropagate();
             FlushBroadcasts();
-            if (m_VanillaDirty)
-            {
-                FlushVanillaIfDirty();
-            }
             LFPG_Util.Warn("[VanillaGone] Cleaned wires for disappeared device " + deviceId);
         }
         m_LastKnownPos.Remove(deviceId);
-        RequestGlobalSelfHeal();
+        if (!m_ReverseIndexTrusted)
+            RequestGlobalSelfHeal();
         int nui;
         for (nui = 0; nui < neighborIds.Count(); nui = nui + 1)
         {
@@ -2881,10 +2895,11 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     override void RequestGlobalSelfHeal(bool validationOnlyAfterCut = false)
     {
         #ifdef SERVER
+        // A cut whose reverse index matched the graph left nothing to heal.
+        if (validationOnlyAfterCut && !m_IndexHealAfterCut)
+            return;
         if (validationOnlyAfterCut && m_CutGraphRebuildQueued)
             m_ValidationAfterCutRequested = true;
-        else if (validationOnlyAfterCut && !m_IndexHealAfterCut)
-            return;
         if (m_SelfHealQueued) return;
         m_SelfHealQueued = true;
         bool bOnce = false;
@@ -4291,6 +4306,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         {
             m_ReverseIndexTrusted = false;
             m_IndexHealAfterCut = true;
+            m_GraphFullRebuildRequired = true;
         }
         m_CutAllGraphBatchActive = false;
         m_LastKnownPos.Remove(deviceId);
@@ -4318,10 +4334,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             {
                 string cutAllMsg = "[CutAll] All wires removed for device " + deviceId + " type=" + device.GetType();
                 LFPG_Util.Info(cutAllMsg);
-            }
-            if (m_VanillaDirty)
-            {
-                FlushVanillaIfDirty();
             }
         }
         else if (m_IndexHealAfterCut && !m_CutGraphRebuildQueued)
