@@ -116,7 +116,7 @@ def rows():
 
 
 def has_exact_capacity(text):
-    return bool(re.search(r'(?<![0-9.,])(?<!\d\s)100 (?:u/s|E/s|ед/с)(?=$|[\s.,;:!?()\[\]{}…、。，；：！？（）【】「」『』・])', text))
+    return bool(re.search(r'(?<![0-9.,])(?<!\d\s)(?<![-+−＋－])(?<![-+−＋－]\s)100 (?:u/s|E/s|ед/с)(?=$|[\s.,;:!?()\[\]{}…、。，；：！？（）【】「」『』・])', text))
 
 
 class ReadTableTests(unittest.TestCase):
@@ -242,6 +242,19 @@ class StringtableCapacity(unittest.TestCase):
             '100u/s',
             '100 u/sX',
             '100 u/s2',
+            '-100 u/s',
+            '−100 u/s',
+            '－100 u/s',
+            '+100 u/s',
+            '＋100 u/s',
+            '- 100 u/s',
+            '− 100 u/s',
+            '－ 100 u/s',
+            '+ 100 u/s',
+            '＋ 100 u/s',
+            '-100 E/s',
+            '−100 ед/с',
+            '－100 E/s',
         ]
         for value in positive:
             with self.subTest(positive=value):
@@ -249,6 +262,19 @@ class StringtableCapacity(unittest.TestCase):
         for value in negative:
             with self.subTest(negative=value):
                 self.assertFalse(has_exact_capacity(value), value)
+
+    def test_negative_capacity_in_english_cell_is_rejected(self):
+        records = [
+            {'Language': key, **{col: '100 u/s' for col in HEADER[1:]}}
+            for key in KEYS
+        ]
+        self.check_capacity(records)
+        target = next(row for row in records if row['Language'] == 'STR_LFPG_AND_Gate_Desc')
+        for signed in ('-100 u/s', '−100 u/s', '－100 u/s'):
+            with self.subTest(signed=signed):
+                target['english'] = signed
+                with self.assertRaisesRegex(AssertionError, r"STR_LFPG_AND_Gate_Desc english"):
+                    self.check_capacity(records)
 
     def test_wrong_capacity_for_newly_added_locale_is_rejected(self):
         records = [
