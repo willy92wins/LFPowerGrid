@@ -583,8 +583,8 @@ class CfgVehicles
         slopeTolerance = 0.0;
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"camo", "switch"};
-        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1_co.paa", "\LFPowerGrid\data\switch_v1\data\switch_v1_co.paa"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1.rvmat", "\LFPowerGrid\data\switch_v1\data\switch_v1.rvmat"};
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
+        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1.rvmat", "\LFPowerGrid\data\switch_v1\data\led_off.rvmat"};
     };
 
     // ---- PushButton (placed device, PASSTHROUGH 1 IN + 1 OUT) ----
@@ -604,9 +604,9 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
 
-        hiddenSelections[] = {"camo", "switch", "light_led"};
-        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1_co.paa", "\LFPowerGrid\data\switch_v1\data\switch_v1_co.paa", ""};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1.rvmat", "\LFPowerGrid\data\switch_v1\data\switch_v1.rvmat", "\LFPowerGrid\data\switch_v1\data\led_off.rvmat"};
+        hiddenSelections[] = {"camo", "sin_uso", "light_led"};
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
+        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1.rvmat", "\LFPowerGrid\data\switch_v1\data\led_off.rvmat", "\LFPowerGrid\data\switch_v1\data\led_off.rvmat"};
 
         class AnimationSources
         {
