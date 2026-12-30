@@ -860,6 +860,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_CutGraphRebuildQueued = false;
         if (cutGraphRebuild)
         {
+            // Every cut of the last frame goes to disk in a single write: left for the
+            // periodic flush, a crash would bring those wires back.
+            FlushVanillaIfDirty();
             int pendingPowerIndex;
             for (pendingPowerIndex = 0; pendingPowerIndex < m_CutPendingPowerOff.Count(); pendingPowerIndex = pendingPowerIndex + 1)
             {
@@ -5589,23 +5592,40 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected void LFPG_TickSorterSort()
     {
         #ifdef SERVER
-        if (m_SorterSortJobs.Count() == 0)
-            return;
-        LFPG_SorterSortJob job = m_SorterSortJobs[0];
-        // Checked every time: since the last tick the sorter may have lost power or its container.
-        EntityAI container = LFPG_GetSortableContainer(job.m_Sorter);
-        bool usable = false;
-        if (container && container == job.m_Container)
-            usable = true;
-        if (usable && job.m_Next < job.m_Items.Count())
+        // Every click advances on its own: waiting in line could outlast the panel's timeout.
+        LFPG_SorterSortJob job;
+        EntityAI container;
+        bool usable;
+        bool repacked = false;
+        int jobIndex = 0;
+        while (jobIndex < m_SorterSortJobs.Count())
         {
-            LFPG_SortNextItems(job, container);
-            return;
+            job = m_SorterSortJobs[jobIndex];
+            // Checked every time: since the last tick the sorter may have lost power or its container.
+            container = LFPG_GetSortableContainer(job.m_Sorter);
+            usable = false;
+            if (container && container == job.m_Container)
+                usable = true;
+            if (usable && job.m_Next < job.m_Items.Count())
+            {
+                LFPG_SortNextItems(job, container);
+                jobIndex = jobIndex + 1;
+                continue;
+            }
+            // The repack goes through the whole container: one per tick.
+            if (usable && repacked)
+            {
+                jobIndex = jobIndex + 1;
+                continue;
+            }
+            if (usable)
+            {
+                LFPG_SorterLogic.RepackCargoInPlace(container);
+                repacked = true;
+            }
+            LFPG_FinishSorterSort(job, usable);
+            m_SorterSortJobs.RemoveOrdered(jobIndex);
         }
-        if (usable)
-            LFPG_SorterLogic.RepackCargoInPlace(container);
-        LFPG_FinishSorterSort(job, usable);
-        m_SorterSortJobs.RemoveOrdered(0);
         #endif
     }
     protected void LFPG_SortNextItems(LFPG_SorterSortJob job, EntityAI container)
@@ -6205,6 +6225,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         int rayChecked;
         int maintenanceBudget;
         int maintenanceRaycasts;
+        int firstWaitingLaser;
         LFPG_LaserDetector laser;
         LFPG_PressurePad pad;
         LFPG_MotionSensor sensor;
@@ -6284,6 +6305,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         {
             if (m_LaserDetectCursor >= totalLasers)
                 m_LaserDetectCursor = 0;
+            firstWaitingLaser = -1;
             processCount = totalLasers;
             for (processIndex = 0; processIndex < processCount; processIndex = processIndex + 1)
             {
@@ -6312,8 +6334,17 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 // After evaluating, so measuring now cannot hide someone who is crossing.
                 if (candidateCount > 0 && laser.LFPG_IsShortBeamRefreshDue(nowMs))
                 {
-                    laser.LFPG_UpdateBeamRaycast();
-                    raycasts = raycasts + 1;
+                    // Same budget as the maintenance above.
+                    if (maintenanceRaycasts < maintenanceBudget)
+                    {
+                        laser.LFPG_UpdateBeamRaycast();
+                        raycasts = raycasts + 1;
+                        maintenanceRaycasts = maintenanceRaycasts + 1;
+                    }
+                    else if (firstWaitingLaser < 0)
+                    {
+                        firstWaitingLaser = registryIndex;
+                    }
                 }
                 if (stateChanged)
                 {
@@ -6323,6 +6354,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                     laserChanged = laserChanged + 1;
                 }
             }
+            // Whoever ran out of budget goes first next time.
+            if (firstWaitingLaser >= 0)
+                m_LaserDetectCursor = firstWaitingLaser;
         }
         if (laserChanged > 0)
         {
