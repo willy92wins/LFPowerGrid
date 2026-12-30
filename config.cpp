@@ -2361,6 +2361,7 @@ class CfgVehicles
         isDeployable = 0;
         storageCategory = 1;
         hiddenSelections[] = {"light_led_0"};
+        hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\btc_atm\data\bitcoin_atm_red.rvmat"};
 
         class AnimationSources
@@ -2411,6 +2412,7 @@ class CfgVehicles
         isDeployable = 0;
         storageCategory = 1;
         hiddenSelections[] = {"light_led_0"};
+        hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\btc_atm\data\bitcoin_atm_green.rvmat"};
 
         class AnimationSources
