@@ -236,7 +236,7 @@ class CfgVehicles
     class CableReel;
     class PowerGenerator;
     class Spotlight;
-    class PASReceiver;
+    class HouseNoDestruct;
 
     class LFPG_CableReel : CableReel
     {
@@ -1958,7 +1958,7 @@ class CfgVehicles
         scope = 1;
         displayName = "";
         descriptionShort = "";
-        model = "\dz\gear\consumables\Stone.p3d";
+        model = "\DZ\data\empty.p3d";
         weight = 0;
         itemSize[] = {0, 0};
     };
@@ -2576,14 +2576,20 @@ class CfgVehicles
     };
 
     // ---- Ghost PAS Receiver (invisible, scope 1) ----
-    // Engine routes PAS broadcast audio to entities of this class.
+    // Engine routes PAS broadcast audio to entities with this simulation. There is no
+    // PASReceiver class in the game config: these values are the ones of the vanilla
+    // Land_Lamp_City1_amp.
     // Spawned/destroyed by LFPG_Speaker at runtime.
-    class LFPG_GhostPASReceiver : PASReceiver
+    class LFPG_GhostPASReceiver : HouseNoDestruct
     {
         scope = 1;
+        simulation = "pasreceiver";
+        broadcasterRange = 750;
+        range = 50;
+        gain = 2;
         displayName = "";
         descriptionShort = "";
-        model = "\dz\gear\consumables\Stone.p3d";
+        model = "\DZ\data\empty.p3d";
         weight = 0;
         itemSize[] = {0, 0};
         itemBehaviour = 0;
@@ -2597,7 +2603,7 @@ class CfgVehicles
 		scope = 1;
 		displayName = "";
 		descriptionShort = "";
-		model = "\dz\gear\consumables\Stone.p3d";
+		model = "\DZ\data\empty.p3d";
 		weight = 0;
 		itemSize[] = {0, 0};
 		itemBehaviour = 0;
@@ -2610,7 +2616,6 @@ class CfgVehicles
     // tube with flat end caps on +Z, centred, radius 0.01, no geometry LOD; all faces
     // in "camo" (needs model.cfg sections[]). Not in CfgPatches units[].
     // =========================================================
-    class HouseNoDestruct;
     class LFPG_CableSegment : HouseNoDestruct
     {
         scope = 1;

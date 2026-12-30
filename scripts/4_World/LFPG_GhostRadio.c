@@ -20,7 +20,7 @@
 // OnWorkStop overridden to suppress vanilla radio sound stop.
 //
 // NOT persisted — re-created in AfterStoreLoad if conditions met.
-// Config: scope=1 (not spawnable), Stone.p3d (tiny invisible model).
+// Config: scope=1 (not spawnable), empty.p3d (no geometry).
 // =========================================================
 
 class LFPG_GhostRadio : TransmitterBase

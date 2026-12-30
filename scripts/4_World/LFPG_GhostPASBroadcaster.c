@@ -18,7 +18,7 @@
 //
 // All sounds suppressed. All player interaction blocked.
 // NOT persisted — re-created by Intercom in AfterStoreLoad.
-// Config: scope=1 (not spawnable), Stone.p3d (invisible).
+// Config: scope=1 (not spawnable), empty.p3d (no geometry).
 // =========================================================
 
 class LFPG_GhostPASBroadcaster : Land_Radio_PanelPAS
