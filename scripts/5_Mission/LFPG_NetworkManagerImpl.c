@@ -5617,9 +5617,12 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 usable = true;
             if (usable && job.m_Next < job.m_Items.Count())
             {
-                LFPG_SortNextItems(job, container);
-                jobIndex = jobIndex + 1;
-                continue;
+                usable = LFPG_SortNextItems(job, container);
+                if (usable)
+                {
+                    jobIndex = jobIndex + 1;
+                    continue;
+                }
             }
             // The repack goes through the whole container: one per tick.
             if (usable && repacked)
@@ -5637,14 +5640,19 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         #endif
     }
-    protected void LFPG_SortNextItems(LFPG_SorterSortJob job, EntityAI container)
+    // False when the last output went away halfway: the items left were not looked at.
+    protected bool LFPG_SortNextItems(LFPG_SorterSortJob job, EntityAI container)
     {
         LFPG_SortConfig filterConfig = job.m_Sorter.LFPG_GetFilterConfig();
         int hasWireMask = CollectSorterOutputs(job.m_Sorter, m_SorterOutputContainers);
         int end = Math.Min(job.m_Next + LFPG_SORTER_SORT_ITEMS_PER_TICK, job.m_Items.Count());
-        // No wired output: nothing can leave, only the repack is left.
         if (hasWireMask == 0)
+        {
+            if (job.m_Next > 0)
+                return false;
+            // No wired output from the start: nothing can leave, only the repack is left.
             job.m_Next = job.m_Items.Count();
+        }
         EntityAI item;
         EntityAI destination;
         int outputIndex;
@@ -5673,6 +5681,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             if (job.m_Affected.Find(destination) < 0)
                 job.m_Affected.Insert(destination);
         }
+        return true;
     }
     protected void LFPG_FinishSorterSort(LFPG_SorterSortJob job, bool completed)
     {

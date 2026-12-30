@@ -1121,6 +1121,10 @@ class LFPG_WiringClient
 
     protected static bool IsFullSyncCurrent()
     {
+        // The last cull tick can be 2 s old: enough to have run out of the area.
+        PlayerBase player = PlayerBase.Cast(g_Game.GetPlayer());
+        if (player)
+            TrackFullSyncArea(player.GetPosition());
         if (!s_SyncCurrent)
             return false;
         float nowMs = g_Game.GetTime();
