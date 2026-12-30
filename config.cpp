@@ -1692,7 +1692,16 @@ class CfgVehicles
         destroyOnEmpty = 0;
         varQuantityDestroyOnMin = 0;
         hiddenSelections[] = {"light_led_0", "light_led_1", "light_led_2", "light_led_3", "light_led_4", "light_led_5", "light_led_6"};
-        hiddenSelectionsTextures[] = {"", "", "", "", "", "", ""};
+        hiddenSelectionsTextures[] =
+        {
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"
+        };
         hiddenSelectionsMaterials[] = {
             "\LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
             "\LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
