@@ -1332,6 +1332,7 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
         hiddenSelections[] = {"light_led_input0", "light_led_input1", "light_led_output0"};
+        hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat"};
     };
 
@@ -1349,6 +1350,7 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
         hiddenSelections[] = {"light_led_input0", "light_led_input1", "light_led_output0"};
+        hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat"};
     };
 
@@ -1366,6 +1368,7 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
         hiddenSelections[] = {"light_led_input0", "light_led_input1", "light_led_output0"};
+        hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat"};
     };
 
@@ -1406,6 +1409,14 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
         hiddenSelections[] = {"light_led_input0", "light_led_input1", "light_led_output0", "light_led_input2", "light_led_input3"};
+        hiddenSelectionsTextures[] =
+        {
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"
+        };
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat"};
     };
 
