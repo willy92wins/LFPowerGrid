@@ -3316,6 +3316,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         Managed lastLoadEntRaw;
         EntityAI lastLoadEnt;
         bool forceLoadWrite;
+        bool lastOverloaded;
 
         entObj = null;
         cachedNetLow = 0;
@@ -3330,6 +3331,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         telemMsg = "";
         lastLoadEnt = null;
         forceLoadWrite = false;
+        lastOverloaded = false;
 
         if (!node)
             return;
@@ -3427,7 +3429,10 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             {
                 LFPG_DeviceAPI.SetLoadRatio(entObj, node.m_LoadRatio);
 
-                if (loadDelta > LFPG_LOAD_TELEM_DELTA)
+                // Every source changes load after a rebuild. Below Debug, write only
+                // the ones that go into overload or come out of it.
+                m_LastSyncOverloaded.Find(nodeId, lastOverloaded);
+                if (loadDelta > LFPG_LOAD_TELEM_DELTA && (LFPG_LOG_LEVEL >= 2 || lastOverloaded != node.m_Overloaded))
                 {
                     // A source charging a battery runs at 100 % without being overloaded.
                     loadState = "NORMAL";
