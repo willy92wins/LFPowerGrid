@@ -663,7 +663,7 @@ class LFPG_RPCClientHandler
 
         LFPG_SorterView_TEST.OnSortAck(success, movedCount, requestId);
 
-		if (success)
+		if (success || movedCount > 0)
         {
             player.UpdateInventoryMenu();
 

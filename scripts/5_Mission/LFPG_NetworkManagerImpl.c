@@ -2868,6 +2868,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
 			if (RemoveWiresTargeting(deviceId, m_ReusableReversePorts[portIndex]) > 0)
 				anyChanged = true;
 		}
+        // As in CutAllWiresFromDevice: whatever is left of it leaves the graph with it.
+        if (m_Graph)
+            m_Graph.OnDeviceRemoved(deviceId);
         int ni;
         for (ni = 0; ni < neighborIds.Count(); ni = ni + 1)
         {
@@ -5693,13 +5696,12 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         sortLog = sortLog + job.m_Next.ToString();
         sortLog = sortLog + " moved=";
         sortLog = sortLog + job.m_Moved.ToString();
+        if (!completed)
+            sortLog = sortLog + " (interrupted)";
         LFPG_Util.Info(sortLog);
         if (!identity)
             return;
-        int result = job.m_Moved;
-        if (!completed && result == 0)
-            result = -1;
-        LFPG_RPCServerHandlerImpl.SendSorterSortAck(job.m_Player, identity, job.m_ResponseSubId, job.m_RequestId, result);
+        LFPG_RPCServerHandlerImpl.SendSorterSortAck(job.m_Player, identity, job.m_ResponseSubId, job.m_RequestId, completed, job.m_Moved);
     }
     override void RegisterMotionSensor(LFPG_MotionSensor sensor)
     {

@@ -759,6 +759,10 @@ class LFPG_SorterController_TEST extends ViewController
 		{
 			return LFPG_SorterView_TEST.COL_AMBER;
 		}
+		if (st.IndexOf("STOPPED") == 0)
+		{
+			return LFPG_SorterView_TEST.COL_AMBER;
+		}
         if (st == stSaving || st == stSorting)
         {
             return LFPG_SorterView_TEST.COL_AMBER;
@@ -835,6 +839,13 @@ class LFPG_SorterController_TEST extends ViewController
             string stSorted = "SORTED: ";
             stSorted = stSorted + movedCount.ToString();
             SetStatus(stSorted);
+        }
+        else if (movedCount > 0)
+        {
+            // Power or container lost halfway: what had moved stays moved.
+            string stStopped = "STOPPED: ";
+            stStopped = stStopped + movedCount.ToString();
+            SetStatus(stStopped);
         }
         else
         {

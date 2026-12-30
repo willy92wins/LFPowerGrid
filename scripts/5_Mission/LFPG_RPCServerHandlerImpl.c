@@ -3026,14 +3026,14 @@ class LFPG_RPCServerHandlerImpl
 		int sortMoved = TrySorterRequestSort(player, sender, netLow, netHigh, responseSubId, requestId);
 		// Accepted: the manager answers when the last item is done.
 		if (sortMoved == LFPG_SORTER_SORT_QUEUED) return;
-		SendSorterSortAck(player, sender, responseSubId, requestId, sortMoved);
+		// S09: zero transfers can still mean a successful cargo repack.
+		SendSorterSortAck(player, sender, responseSubId, requestId, sortMoved >= 0, sortMoved);
 	}
 
 	// requestId goes back as it came: the panel ignores the answer to any other request.
-	static void SendSorterSortAck(PlayerBase player, PlayerIdentity sender, int responseSubId, int requestId, int sortMoved)
+	// Not ok with items moved: the sort was cut short and those stay where they went.
+	static void SendSorterSortAck(PlayerBase player, PlayerIdentity sender, int responseSubId, int requestId, bool sortOk, int sortMoved)
 	{
-		// S09: zero transfers can still mean a successful cargo repack.
-		bool sortOk = (sortMoved >= 0);
 		ScriptRPC sortAckRpc = new ScriptRPC();
 		sortAckRpc.Write(responseSubId);
 		sortAckRpc.Write(sortOk);
