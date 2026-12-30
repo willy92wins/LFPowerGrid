@@ -814,7 +814,7 @@ class CfgVehicles
         slopeTolerance = 0.0;
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"camo"};
-        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v2_remote\data\switch_v2_remote_co.paa"};
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v2\data\switch_v2_co.paa"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v2_remote\data\switch_v2_remote.rvmat"};
     };
 
@@ -837,7 +837,7 @@ class CfgVehicles
         isDeployable = 0;
 
         hiddenSelections[] = {"camo", "light_led"};
-        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v2_remote\data\switch_v2_remote_co.paa", ""};
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v2\data\switch_v2_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v2_remote\data\switch_v2_remote.rvmat", "\LFPowerGrid\data\switch_v2\data\led_off.rvmat"};
 
         class AnimationSources
