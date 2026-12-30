@@ -2240,7 +2240,13 @@ class CfgVehicles
         // hiddenSelections: [0]=stove_1, [1]=stove_2, [2]=stove_3, [3]=stove_4
         // Used for rvmat swap (burner on/off glow)
         hiddenSelections[] = {"stove_1", "stove_2", "stove_3", "stove_4"};
-        hiddenSelectionsTextures[] = {"", "", "", ""};
+        hiddenSelectionsTextures[] =
+        {
+            "\LFPowerGrid\data\electric_stove\electric_stove_co.paa",
+            "\LFPowerGrid\data\electric_stove\electric_stove_co.paa",
+            "\LFPowerGrid\data\electric_stove\electric_stove_co.paa",
+            "\LFPowerGrid\data\electric_stove\electric_stove_co.paa"
+        };
         hiddenSelectionsMaterials[] =
         {
             "\LFPowerGrid\data\electric_stove\electric_stove.rvmat",
