@@ -116,7 +116,11 @@ def rows():
 
 
 def has_exact_capacity(text):
-    return bool(re.search(r'(?<![0-9.,])(?<!\d\s)(?<![-+−＋－])(?<![-+−＋－]\s)100 (?:u/s|E/s|ед/с)(?=$|[\s.,;:!?()\[\]{}…、。，；：！？（）【】「」『』・])', text))
+    for match in re.finditer(r'(?<![0-9.,])(?<!\d\s)(?<![-+−＋－])(?<![-+−＋－]\s)100 (?:u/s|E/s|ед/с)(?=$|[\s.,;:!?()\[\]{}…、。，；：！？（）【】「」『』・])', text):
+        if text[:match.start()].rstrip()[-1:] in {'-', '+', '−', '＋', '－'}:
+            continue
+        return True
+    return False
 
 
 class ReadTableTests(unittest.TestCase):
@@ -255,6 +259,16 @@ class StringtableCapacity(unittest.TestCase):
             '-100 E/s',
             '−100 ед/с',
             '－100 E/s',
+            '-  100 u/s',
+            '+  100 u/s',
+            '−  100 u/s',
+            '＋  100 u/s',
+            '－  100 u/s',
+            '- \t 100 u/s',
+            '+\t\t100 E/s',
+            '− \xa0 100 ед/с',
+            '＋\xa0\xa0100 u/s',
+            '－  100 E/s',
         ]
         for value in positive:
             with self.subTest(positive=value):
@@ -270,7 +284,7 @@ class StringtableCapacity(unittest.TestCase):
         ]
         self.check_capacity(records)
         target = next(row for row in records if row['Language'] == 'STR_LFPG_AND_Gate_Desc')
-        for signed in ('-100 u/s', '−100 u/s', '－100 u/s'):
+        for signed in ('-100 u/s', '−100 u/s', '－100 u/s', '-  100 u/s', '−  100 u/s', '－  100 u/s'):
             with self.subTest(signed=signed):
                 target['english'] = signed
                 with self.assertRaisesRegex(AssertionError, r"STR_LFPG_AND_Gate_Desc english"):
