@@ -542,17 +542,6 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         #endif
     }
 
-	// Count distinct missing endpoints before admitting any new node.
-	protected bool WouldExceedGlobalNodeLimit(string sourceId, string targetId)
-	{
-		int projectedCount = m_NodeCount;
-		if (!m_Nodes.Contains(sourceId))
-			projectedCount = projectedCount + 1;
-		if (targetId != sourceId && !m_Nodes.Contains(targetId))
-			projectedCount = projectedCount + 1;
-		return projectedCount > LFPG_MAX_NODES_GLOBAL;
-	}
-
     override bool OnWireAdded(string sourceId, string targetId, string sourcePort, string targetPort, LFPG_WireData wireRef)
     {
         #ifdef SERVER
@@ -566,17 +555,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             return false;
 
         // ==========================================
-        // PASO 1: Global hard-cap O(1)
-        // ==========================================
-		if (WouldExceedGlobalNodeLimit(sourceId, targetId))
-        {
-            string capMsg = "[ElecGraph] OnWireAdded REJECTED: global cap (" + m_NodeCount.ToString() + "/" + LFPG_MAX_NODES_GLOBAL.ToString() + ")";
-            LFPG_Util.Warn(capMsg);
-            return false;
-        }
-
-        // ==========================================
-        // PASO 2: Component Watchdog (v0.7.31)
+        // PASO 1: Component Watchdog (v0.7.31)
         // ==========================================
         ref LFPG_ElecNode nodeA;
         ref LFPG_ElecNode nodeB;
@@ -1896,10 +1875,6 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         #ifdef SERVER
         if (sourceId == "" || targetId == "")
             return false;
-
-        // Global hard-cap
-		if (WouldExceedGlobalNodeLimit(sourceId, targetId))
-            return true;
 
         int limit = LFPG_MAX_NODES_PER_COMPONENT;
 

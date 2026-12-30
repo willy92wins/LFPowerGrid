@@ -40,14 +40,13 @@ class Network:
                     self.visited[neighbor] = True
         return len(queue)
 
-    def precheck(self, dirty=False, full=False):
+    def precheck(self, dirty=False):
         body = method(GRAPH.read_text(encoding="utf-8"), "WouldExceedComponentLimit")
         # Translate Find's out parameter. Fixture maps never store null.
         body = re.sub(r"ref LFPG_ElecNode (\w+);", r"\1 = null;", body)
         body = re.sub(r"(\w+)\.Find\((\w+), (\w+)\)", r"((\3 := \1.get(\2)) != null)", body)
         env = {"__builtins__": {}, "m_Nodes": self.nodes, "m_ComponentSizes": self.sizes,
                "m_ComponentsDirty": dirty, "m_WdgVisited": self.visited,
-               "WouldExceedGlobalNodeLimit": lambda a, b: full,
                "CountComponentLimited": self.bfs, "LFPG_MAX_NODES_PER_COMPONENT": LIMIT}
         exec(scalar_function(body, ["sourceId", "targetId"]), env)
         return env["run"]
@@ -84,12 +83,11 @@ class ComponentAdmission(unittest.TestCase):
             self.assertTrue(check("new", 0))
             self.assertEqual(net.visits, LIMIT * 2)
 
-    def test_existing_paths_and_global_cap(self):
+    def test_existing_paths_need_no_walk(self):
         net = Network(LIMIT)
         check = net.precheck()
         self.assertFalse(check(0, 1))
         self.assertFalse(check("a", "b"))
-        self.assertTrue(net.precheck(full=True)("a", "b"))
         net.nodes["other"] = SimpleNamespace(m_ComponentId=1)
         net.nodes["peer"] = SimpleNamespace(m_ComponentId=1)
         net.links.update(other=["peer"], peer=["other"])
