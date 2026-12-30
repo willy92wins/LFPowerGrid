@@ -211,7 +211,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected static const int LFPG_VALIDATE_GRAPH_REBUILD = 13;
     protected static const int LFPG_VALIDATE_GRAPH_POPULATE = 14;
     protected static const int LFPG_VALIDATE_GRAPH_MARK = 15;
-    protected static const int LFPG_VALIDATE_PRUNE_POSITIONS = 16;
     protected static const int LFPG_VALIDATE_REBUILD_TRACKED = 17;
     protected static const int LFPG_VALIDATE_FINALIZE = 18;
     protected ref Timer m_ServerScheduler;
@@ -2767,6 +2766,8 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             return;
         m_TrackedDeviceIds.Clear();
         m_TrackedDeviceIndex.Clear();
+        // Only tracked devices have a position, and all of them are noted again below.
+        m_LastKnownPos.Clear();
         m_TrackCursor = 0;
         ref array<EntityAI> allDevs = new array<EntityAI>;
         LFPG_DeviceRegistry.Get().GetAll(allDevs);
@@ -2779,7 +2780,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             string devId = LFPG_DeviceAPI.GetOrCreateDeviceId(dev);
             if (devId == "")
                 continue;
-            if (DeviceHasAnyWires(dev, devId))
+            // A device in the graph has a wire. The rest are asked, because the graph
+            // leaves out the wires it does not admit.
+            if ((m_Graph && m_Graph.GetNode(devId)) || DeviceHasAnyWires(dev, devId))
             {
                 int insertIdx = m_TrackedDeviceIds.Count();
                 m_TrackedDeviceIds.Insert(devId);
@@ -3325,11 +3328,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             m_Graph.ProcessDirtyQueue(flushBudget, flushEdge);
             LFPG_Util.Info("[SelfHeal] Graph warmup phase complete");
         }
-        m_ValidationPhase = LFPG_VALIDATE_PRUNE_POSITIONS;
-    }
-    protected void LFPG_ValidationPrunePositions()
-    {
-        PruneStaleLastKnownPositions();
         m_ValidationPhase = LFPG_VALIDATE_REBUILD_TRACKED;
     }
     protected void LFPG_ValidationRebuildTracked()
@@ -3465,11 +3463,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         if (m_ValidationPhase == LFPG_VALIDATE_GRAPH_MARK)
         {
             LFPG_ValidationMarkGraph();
-            return;
-        }
-        if (m_ValidationPhase == LFPG_VALIDATE_PRUNE_POSITIONS)
-        {
-            LFPG_ValidationPrunePositions();
             return;
         }
         if (m_ValidationPhase == LFPG_VALIDATE_REBUILD_TRACKED)
@@ -3946,38 +3939,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         string deferredSummary = "[DeferredPrune] summary duration_ms=" + deferredDurationMs.ToString() + " newly_resolved=" + newlyResolved.ToString() + " lfpg_pruned=" + pruneCount.ToString() + " vanilla_pruned=" + vanillaPruneCount.ToString() + " vanilla_dirty_before_flush=" + vanillaDirtySummary.ToString() + " rebuild=" + deferredRebuildResult;
         LFPG_Util.Info(deferredSummary);
-        #endif
-    }
-    protected void PruneStaleLastKnownPositions()
-    {
-        #ifdef SERVER
-        if (m_LastKnownPos.Count() == 0)
-            return;
-        ref array<string> staleIds = new array<string>;
-        int pk;
-        for (pk = 0; pk < m_LastKnownPos.Count(); pk = pk + 1)
-        {
-            string posKey = m_LastKnownPos.GetKey(pk);
-            EntityAI posObj = LFPG_DeviceRegistry.Get().FindById(posKey);
-            if (!posObj)
-            {
-                posObj = LFPG_DeviceAPI.ResolveVanillaDevice(posKey);
-            }
-            if (!posObj)
-            {
-                staleIds.Insert(posKey);
-            }
-        }
-        int sk;
-        for (sk = 0; sk < staleIds.Count(); sk = sk + 1)
-        {
-            m_LastKnownPos.Remove(staleIds[sk]);
-        }
-        if (staleIds.Count() > 0)
-        {
-            string shStaleMsg = "[SelfHeal] Pruned " + staleIds.Count().ToString() + " stale position tracking entries";
-            LFPG_Util.Debug(shStaleMsg);
-        }
         #endif
     }
     override void MarkVanillaDirty()
