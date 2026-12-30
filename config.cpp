@@ -1211,8 +1211,8 @@ class CfgVehicles
         slopeTolerance = 0.0;
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"port_input_0", "port_output_0"};
-        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\pressure_pad\data\pressure_pad_grey.paa", "\LFPowerGrid\data\pressure_pad\data\pressure_pad_black.paa"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\pressure_pad\data\pressure_pad.rvmat", "\LFPowerGrid\data\pressure_pad\data\pressure_pad.rvmat"};
+        hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.55,0.55,0.54,1,CO)", "#(argb,8,8,3)color(0.15,0.15,0.16,1,CO)"};
+        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\comun\plastico.rvmat", "\LFPowerGrid\data\comun\plastico.rvmat"};
     };
 
     // ---- PressurePad (placed device, PASSTHROUGH 1 IN + 1 OUT) ----
@@ -1233,8 +1233,8 @@ class CfgVehicles
         isDeployable = 0;
 
         hiddenSelections[] = {"port_input_0", "port_output_0"};
-        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\pressure_pad\data\pressure_pad_grey.paa", "\LFPowerGrid\data\pressure_pad\data\pressure_pad_black.paa"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\pressure_pad\data\pressure_pad.rvmat", "\LFPowerGrid\data\pressure_pad\data\pressure_pad.rvmat"};
+        hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.55,0.55,0.54,1,CO)", "#(argb,8,8,3)color(0.15,0.15,0.16,1,CO)"};
+        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\comun\plastico.rvmat", "\LFPowerGrid\data\comun\plastico.rvmat"};
 
         class AnimationSources
         {
