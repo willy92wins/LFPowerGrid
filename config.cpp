@@ -1120,7 +1120,7 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
         hiddenSelections[] = { "light" };
-        hiddenSelectionsTextures[] = { "" };
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\searchlight\lf_searchlight_lens_co.paa"};
         hiddenSelectionsMaterials[] = { "\LFPowerGrid\data\searchlight\lf_searchlight_lens_off.rvmat" };
 
         class AnimationSources
