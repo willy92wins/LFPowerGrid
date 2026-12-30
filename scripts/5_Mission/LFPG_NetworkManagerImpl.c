@@ -150,7 +150,8 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected ref array<EntityAI> m_RegisteredPads;
     protected ref array<EntityAI> m_RegisteredLasers;
     protected ref array<EntityAI> m_RegisteredBatteries;
-    protected float m_BatteryLastTickMs;
+    // When each battery of m_RegisteredBatteries last settled its energy, in ms.
+    protected ref array<int> m_RegisteredBatteryMs;
 	protected ref map<string, float> m_BatteryRebuildGeneration;
 	protected ref map<string, float> m_BatteryRebuildDemand;
     protected ref array<EntityAI> m_RegisteredIntercoms;
@@ -185,7 +186,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected int m_LaserDetectCursor;
     protected int m_PadDetectCursor;
     protected int m_LaserRaycastCursor;
-    protected int m_SimpleTickCounter;
+    protected int m_SpreadTick;
     protected int m_FridgePhaseCursor;
     protected int m_StovePhaseCursor;
     protected int m_SprinklerPhaseCursor;
@@ -198,6 +199,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected ref array<vector>   m_ReusableMovedOldPositions;
     protected ref array<string>   m_ReusableDisappearedIds;
     static const int LFPG_SERVER_SCHEDULER_TICK_MS = 100;
+    // LFPG_BATTERY_SLICES visits, one every 500 ms, go through every battery.
+    protected static const int LFPG_BATTERY_SLICES = 10;
+    protected static const float LFPG_BATTERY_PERIOD_SEC = 5.0;
     protected static const int LFPG_VALIDATE_RESOLVE_VANILLA = 1;
     protected static const int LFPG_VALIDATE_SNAPSHOT_PRE = 2;
     protected static const int LFPG_VALIDATE_RESOLVE_LFPG = 3;
@@ -293,6 +297,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_RegisteredPads = new array<EntityAI>;
         m_RegisteredLasers = new array<EntityAI>;
         m_RegisteredBatteries = new array<EntityAI>;
+        m_RegisteredBatteryMs = new array<int>;
         m_RegisteredIntercoms = new array<EntityAI>;
         m_RegisteredFurnaces = new array<EntityAI>;
         m_RegisteredFridges = new array<EntityAI>;
@@ -376,8 +381,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         LFPG_ComputeSunState();
         LFPG_InitTankFillTime();
         m_PlayerDetectCounter = 0;
-        m_SimpleTickCounter = 0;
-        m_BatteryLastTickMs = g_Game.GetTime();
+        m_SpreadTick = 0;
         LFPG_BTCConfig.Load();
         LFPG_BalanceProvider_NativeImpl nativeProv = new LFPG_BalanceProvider_NativeImpl();
         LFPG_BalanceRegistry.Register(nativeProv);
@@ -515,6 +519,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
 			if (m_Graph)
 				m_Graph.TickVanillaChargers();
         }
+        LFPG_TickSpreadDevices();
         if (m_SchedBtcIntervalMs > 0)
         {
             m_SchedBtcMs += LFPG_SERVER_SCHEDULER_TICK_MS;
@@ -5836,26 +5841,54 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             m_RegisteredDoorControllers.Remove(idx);
         }
     }
+    // Runs on every 100 ms step. Each kind of device keeps its period, but takes only every
+    // Nth one per step: together on the same step they added up to one long frame.
+    protected void LFPG_TickSpreadDevices()
+    {
+        #ifdef SERVER
+        int spreadIndex;
+        LFPG_Intercom intercomDevice;
+        LFPG_DoorController doorController;
+        LFPG_Furnace furnaceDevice;
+        m_SpreadTick = m_SpreadTick + 1;
+        if (m_SpreadTick >= 100)
+            m_SpreadTick = 0;
+        // Intercoms: each one once per second.
+        for (spreadIndex = m_SpreadTick % 10; spreadIndex < m_RegisteredIntercoms.Count(); spreadIndex = spreadIndex + 10)
+        {
+            intercomDevice = LFPG_Intercom.Cast(m_RegisteredIntercoms[spreadIndex]);
+            if (intercomDevice)
+                intercomDevice.LFPG_EvaluateToggleInput();
+        }
+        // Door controllers: every 2 s.
+        for (spreadIndex = m_SpreadTick % 20; spreadIndex < m_RegisteredDoorControllers.Count(); spreadIndex = spreadIndex + 20)
+        {
+            doorController = LFPG_DoorController.Cast(m_RegisteredDoorControllers[spreadIndex]);
+            if (doorController)
+                doorController.LFPG_OnDoorPoll();
+        }
+        // Furnaces: every 5 s. The furnace itself burns every 30 s.
+        for (spreadIndex = m_SpreadTick % 50; spreadIndex < m_RegisteredFurnaces.Count(); spreadIndex = spreadIndex + 50)
+        {
+            furnaceDevice = LFPG_Furnace.Cast(m_RegisteredFurnaces[spreadIndex]);
+            if (furnaceDevice)
+                furnaceDevice.LFPG_BurnTick();
+        }
+        // Batteries: one tenth of the networks every 500 ms, so each battery every 5 s.
+        if (m_SpreadTick % 5 == 0)
+            LFPG_TickBatteriesInternal((m_SpreadTick / 5) % LFPG_BATTERY_SLICES);
+        #endif
+    }
     protected void LFPG_TickSimpleDevices()
     {
         #ifdef SERVER
-        int totalIc;
-        int totalDc;
-        int totalFur;
-        int totalBat;
         int totalFri;
         int totalStv;
         int totalSpr;
         int totalSimple;
-        int intercomIndex;
-        int doorIndex;
-        int furnaceIndex;
         int fridgeIndex;
         int stoveIndex;
         int sprinklerIndex;
-        int doorMod;
-        int furnaceMod;
-        int batteryMod;
         int wetAppliedTick;
         int wetCoalescedTick;
         int wetPreGateTick;
@@ -5864,60 +5897,15 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         float stoveDelta;
         bool hasPlayerCell;
         bool sprinklerPhaseActive;
-        LFPG_Intercom intercomDevice;
-        LFPG_DoorController doorController;
-        LFPG_Furnace furnaceDevice;
         LFPG_Fridge fridgeDevice;
         LFPG_ElectricStove stoveDevice;
         LFPG_Sprinkler sprinklerDevice;
-        totalIc = m_RegisteredIntercoms.Count();
-        totalDc = m_RegisteredDoorControllers.Count();
-        totalFur = m_RegisteredFurnaces.Count();
-        totalBat = m_RegisteredBatteries.Count();
         totalFri = m_RegisteredFridges.Count();
         totalStv = m_RegisteredStoves.Count();
         totalSpr = m_RegisteredSprinklers.Count();
-        totalSimple = totalIc + totalDc + totalFur + totalBat + totalFri + totalStv + totalSpr;
+        totalSimple = totalFri + totalStv + totalSpr;
         if (totalSimple == 0)
             return;
-        m_SimpleTickCounter = m_SimpleTickCounter + 1;
-        if (m_SimpleTickCounter >= 10)
-            m_SimpleTickCounter = 0;
-        for (intercomIndex = 0; intercomIndex < totalIc; intercomIndex = intercomIndex + 1)
-        {
-            if (intercomIndex >= m_RegisteredIntercoms.Count())
-                break;
-            intercomDevice = LFPG_Intercom.Cast(m_RegisteredIntercoms[intercomIndex]);
-            if (intercomDevice)
-                intercomDevice.LFPG_EvaluateToggleInput();
-        }
-        doorMod = m_SimpleTickCounter % 2;
-        if (doorMod == 1)
-        {
-            for (doorIndex = 0; doorIndex < totalDc; doorIndex = doorIndex + 1)
-            {
-                if (doorIndex >= m_RegisteredDoorControllers.Count())
-                    break;
-                doorController = LFPG_DoorController.Cast(m_RegisteredDoorControllers[doorIndex]);
-                if (doorController)
-                    doorController.LFPG_OnDoorPoll();
-            }
-        }
-        furnaceMod = m_SimpleTickCounter % 5;
-        if (furnaceMod == 2)
-        {
-            for (furnaceIndex = 0; furnaceIndex < totalFur; furnaceIndex = furnaceIndex + 1)
-            {
-                if (furnaceIndex >= m_RegisteredFurnaces.Count())
-                    break;
-                furnaceDevice = LFPG_Furnace.Cast(m_RegisteredFurnaces[furnaceIndex]);
-                if (furnaceDevice)
-                    furnaceDevice.LFPG_BurnTick();
-            }
-        }
-        batteryMod = m_SimpleTickCounter % 5;
-        if (batteryMod == 4 && totalBat > 0)
-            LFPG_TickBatteriesInternal();
         for (fridgeIndex = 0; fridgeIndex < totalFri; fridgeIndex = fridgeIndex + 1)
         {
             if (fridgeIndex >= m_RegisteredFridges.Count())
@@ -6444,6 +6432,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         if (m_RegisteredBatteries.Find(battery) < 0)
         {
             m_RegisteredBatteries.Insert(battery);
+            m_RegisteredBatteryMs.Insert(g_Game.GetTime());
         }
     }
     override void UnregisterBattery(EntityAI battery)
@@ -6454,9 +6443,13 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         if (idx >= 0)
         {
             m_RegisteredBatteries.Remove(idx);
+            m_RegisteredBatteryMs.Remove(idx);
         }
     }
-    protected void LFPG_TickBatteriesInternal()
+    // Settles the batteries of the networks that fall in this slice. A network is never
+    // split between slices: with two of its batteries read at different moments, a switch
+    // flipped in between would charge one with energy the other never gave.
+    protected void LFPG_TickBatteriesInternal(int slice)
     {
         #ifdef SERVER
         int batCount = m_RegisteredBatteries.Count();
@@ -6464,16 +6457,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             return;
         if (!m_Graph)
             return;
-        float nowMs = g_Game.GetTime();
-        float deltaMs = nowMs - m_BatteryLastTickMs;
-        m_BatteryLastTickMs = nowMs;
-        if (deltaMs < 100.0)
-            return;
-        if (deltaMs > 30000.0)
-        {
-            deltaMs = 30000.0;
-        }
-        float deltaSec = deltaMs / 1000.0;
+        int nowMs = g_Game.GetTime();
         string hpZone = "";
         string hpPart = "";
         int bi;
@@ -6484,11 +6468,31 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             if (!batEnt)
                 continue;
             string batId = LFPG_DeviceAPI.GetDeviceId(batEnt);
-            if (batId == "")
-                continue;
-            ref LFPG_ElecNode node = m_Graph.GetNode(batId);
+            ref LFPG_ElecNode node = null;
+            if (batId != "")
+                node = m_Graph.GetNode(batId);
             if (!node)
+            {
+                // Off the grid nothing flows: no time to settle when it is wired again.
+                m_RegisteredBatteryMs[bi] = nowMs;
                 continue;
+            }
+            int nodeSlice = 0;
+            if (node.m_ComponentId > 0)
+                nodeSlice = node.m_ComponentId % LFPG_BATTERY_SLICES;
+            if (nodeSlice != slice)
+                continue;
+            float deltaSec = (nowMs - m_RegisteredBatteryMs[bi]) * 0.001;
+            if (deltaSec < 0.1)
+                continue;
+            m_RegisteredBatteryMs[bi] = nowMs;
+            if (deltaSec > 30.0)
+                deltaSec = 30.0;
+            // What it can give or take has to last until the next visit, even when
+            // joining another network brought this one forward.
+            float budgetSec = deltaSec;
+            if (budgetSec < LFPG_BATTERY_PERIOD_SEC)
+                budgetSec = LFPG_BATTERY_PERIOD_SEC;
             float storedEnergy = 0.0;
             float maxStored = 0.0;
             float maxCharge = 0.0;
@@ -6611,7 +6615,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             float newVirtualGen = 0.0;
             if (outputEnabled && newDischargeEnabled && newStored > LFPG_PROPAGATION_EPSILON)
             {
-                float energyBudgetW = newStored / deltaSec;
+                float energyBudgetW = newStored / budgetSec;
                 newVirtualGen = maxDischarge;
                 if (newVirtualGen > energyBudgetW)
                 {
@@ -6622,7 +6626,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             float freeSpace = effectiveMax - newStored;
             if (freeSpace > LFPG_PROPAGATION_EPSILON)
             {
-                float spaceBudgetW = freeSpace / deltaSec;
+                float spaceBudgetW = freeSpace / budgetSec;
                 newSoftDemand = maxCharge;
                 if (newSoftDemand > spaceBudgetW)
                 {
