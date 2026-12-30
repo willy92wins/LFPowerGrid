@@ -25,9 +25,14 @@ class LFPG_Camera_Kit : LFPG_KitBase
         return 1;
     }
 
+    override float LFPG_GetWallYawOffset()
+    {
+        return -90.0;
+    }
+
     override float LFPG_GetWallSurfaceOffset()
     {
-        return 0.30;
+        return 0.17;
     }
 };
 

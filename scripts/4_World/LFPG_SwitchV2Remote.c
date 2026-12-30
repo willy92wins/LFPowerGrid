@@ -14,15 +14,19 @@ static const string LFPG_SWV2R_RVMAT_OFF    = "LFPowerGrid\\data\\switch_v2\\dat
 static const string LFPG_SWV2R_RVMAT_GREEN   = "LFPowerGrid\\data\\switch_v2\\data\\led_green.rvmat";
 static const string LFPG_SWV2R_RVMAT_RED     = "LFPowerGrid\\data\\switch_v2_remote\\data\\switch_v2_remote_red.rvmat";
 
-// Placement geometry is shared with the wired sibling: same skeleton, same
-// LeverToggle animation in model.cfg. Inheriting it keeps pitch/yaw/surface in one
-// place -- declaring them here once cost a 90 deg pitch that the remote kit silently
-// dropped, so it spawned flat against walls.
+// Modes, yaw and surface offset are shared with the wired sibling. The wall pitch is
+// not: switch_v2.p3d is authored lying down and needs 90, switch_v2_remote.p3d is
+// authored upright. With the sibling's 90 it sticks out of the wall like a shelf.
 class LFPG_SwitchV2Remote_Kit : LFPG_SwitchV2_Kit
 {
     override string LFPG_GetSpawnClassname()
     {
         return "LFPG_SwitchV2Remote";
+    }
+
+    override float LFPG_GetWallPitchOffset()
+    {
+        return 0.0;
     }
 };
 

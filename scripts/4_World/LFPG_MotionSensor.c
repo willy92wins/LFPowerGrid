@@ -58,12 +58,12 @@ class LFPG_MotionSensor_Kit : LFPG_KitBase
 
     override float LFPG_GetWallSurfaceOffset()
     {
-        return 0.08;
+        return 0.03;
     }
 
-    override float LFPG_GetWallPitchOffset()
+    override float LFPG_GetWallYawOffset()
     {
-        return -90.0;
+        return 180.0;
     }
 };
 
@@ -458,34 +458,8 @@ class LFPG_MotionSensor : LFPG_WireOwnerBase
 
         vector sensorPos = GetPosition();
 
-        // ---- Compute sensorEye (raycast origin in open space) ----
-        // The dome of the motion sensor is at model +Y (verified against the
-        // p3d geometry: ~818 verts at Y≈0.22 vs ~88 at Y≈0, plus port_*_dir
-        // markers at Y=-0.016 confirming -Y is the cable-side / mount face).
-        // The placement system orients the model so +Y faces away from the
-        // mount surface; pushing the eye 0.4 m in that direction lands it in
-        // open air regardless of mount type (floor/ceiling/wall). Replaces
-        // the previous "(0,-1,0) probe" heuristic which placed the eye inside
-        // the wall on wall mounts.
-        vector domeFwd = ModelToWorld(Vector(0, 1, 0));
-        float domeX = domeFwd[0] - sensorPos[0];
-        float domeY = domeFwd[1] - sensorPos[1];
-        float domeZ = domeFwd[2] - sensorPos[2];
-        float domeLen = Math.Sqrt(domeX * domeX + domeY * domeY + domeZ * domeZ);
-
         vector sensorEye = sensorPos;
-        if (domeLen >= 0.001)
-        {
-            float domeOffset = 0.4 / domeLen;
-            sensorEye[0] = sensorPos[0] + domeX * domeOffset;
-            sensorEye[1] = sensorPos[1] + domeY * domeOffset;
-            sensorEye[2] = sensorPos[2] + domeZ * domeOffset;
-        }
-        else
-        {
-            // Degenerate transform — safe upward fallback.
-            sensorEye[1] = sensorPos[1] + 0.4;
-        }
+        bool eyeReady = false;
 
         // ---- Scan players (360° omnidirectional) ----
         bool detected = false;
@@ -527,6 +501,12 @@ class LFPG_MotionSensor : LFPG_WireOwnerBase
             passesFilter = LFPG_CheckGroupFilter(pb);
             if (!passesFilter)
                 continue;
+
+            if (!eyeReady)
+            {
+                eyeReady = true;
+                sensorEye = LFPG_GetSensorEye();
+            }
 
             // 3. LOS dual-ray (standing torso + crouching center)
             targetHigh = playerPos;
@@ -612,6 +592,35 @@ class LFPG_MotionSensor : LFPG_WireOwnerBase
         #else
         return false;
         #endif
+    }
+
+    // ============================================
+    // Raycast origin, in open air for every mount
+    // ============================================
+    protected vector LFPG_GetSensorEye()
+    {
+        // On a ceiling, and on a wall as the kit hung it before (pitch -90), model +Y
+        // points away from the surface.
+        vector up = GetDirectionUp();
+        if (up[1] < 0.7)
+            return ModelToWorld(Vector(0, 0.4, 0));
+
+        // Upright on the floor or a wall: 0.2 m in front of the lens (model -Z), then up
+        // to 0.4 m unless something is in between. Right under a ceiling that point
+        // belongs to the floor above.
+        vector eye = ModelToWorld(Vector(0, 0.15, -0.2));
+        vector high = ModelToWorld(Vector(0, 0.4, -0.2));
+        #ifdef SERVER
+        vector hitPos;
+        vector hitNormal;
+        int contactComponent;
+        Object hitWith = null;
+        m_RayResults.Clear();
+        bool blocked = DayZPhysics.RaycastRV(eye, high, hitPos, hitNormal, contactComponent, m_RayResults, hitWith, this, true, false, ObjIntersectFire, 0.02, CollisionFlags.NEARESTCONTACT);
+        if (!blocked)
+            eye = high;
+        #endif
+        return eye;
     }
 
     // ============================================
