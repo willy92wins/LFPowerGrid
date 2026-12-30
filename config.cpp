@@ -2009,7 +2009,7 @@ class CfgVehicles
 
         // hiddenSelections[0] = "light_led" -> LED material swap
         hiddenSelections[] = {"light_led"};
-        hiddenSelectionsTextures[] = {""};
+        hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\fridge\led_off.rvmat"};
 
         class AnimationSources
