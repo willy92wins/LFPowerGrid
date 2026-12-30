@@ -2967,6 +2967,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         int newCursor = batchEnd;
         int di;
+        bool vanillaGone = false;
         for (di = 0; di < m_ReusableDisappearedIds.Count(); di = di + 1)
         {
             string goneId = m_ReusableDisappearedIds[di];
@@ -2974,9 +2975,14 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             {
                 LFPG_Util.Warn("[Movement] Vanilla device disappeared id=" + goneId + " — cleaning orphan wires");
                 CleanDisappearedVanillaDevice(goneId);
+                vanillaGone = true;
             }
             UntrackDeviceFromPolling(goneId);
         }
+        // One write for all of them: left for the periodic flush, a crash would
+        // bring those wires back.
+        if (vanillaGone)
+            FlushVanillaIfDirty();
         int mi;
         for (mi = 0; mi < m_ReusableMovedIds.Count(); mi = mi + 1)
         {
