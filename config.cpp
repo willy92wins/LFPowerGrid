@@ -1492,7 +1492,7 @@ class CfgVehicles
         slopeTolerance = 0.0;
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"camo"};
-        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\electronic_counter\electronic_counter_grey.paa"};
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\electronic_counter\electronic_counter_co.paa"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\electronic_counter\electronic_counter.rvmat"};
     };
 
@@ -1511,7 +1511,7 @@ class CfgVehicles
         isDeployable = 0;
 
         hiddenSelections[] = {"camo", "camo2", "light_led"};
-        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\electronic_counter\electronic_counter_grey.paa", "\LFPowerGrid\data\electronic_counter\electronic_counter_black.paa", ""};
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\electronic_counter\electronic_counter_co.paa", "\LFPowerGrid\data\electronic_counter\electronic_counter_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\electronic_counter\electronic_counter.rvmat", "\LFPowerGrid\data\electronic_counter\electronic_counter.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat"};
 
         class AnimationSources
