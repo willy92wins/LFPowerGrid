@@ -1030,7 +1030,7 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
         hiddenSelections[] = {"body"};
-        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\furnace\Furnace.paa"};
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\furnace\Furnace_co.paa"};
     };
 
     // ---- Sorter Kit (holdable, deployable) ----
