@@ -256,8 +256,8 @@ class StringtableCapacity(unittest.TestCase):
             for key in KEYS
         ]
         self.check_capacity(records)
-        japanese = next(row for row in records if row['Language'] == 'Japanese')
-        japanese[HEADER[1]] = 'WRONG'
+        japanese = records[0]
+        japanese['japanese'] = 'WRONG'
         with self.assertRaises(AssertionError):
             self.check_capacity(records)
 
