@@ -685,7 +685,7 @@ class CfgVehicles
         isDeployable = 0;
 
         hiddenSelections[] = {"camo", "light_led"};
-        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v2\data\switch_v2_co.paa", ""};
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v2\data\switch_v2_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v2\data\switch_v2.rvmat", "\LFPowerGrid\data\switch_v2\data\led_off.rvmat"};
 
         class AnimationSources
