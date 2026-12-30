@@ -523,7 +523,7 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
         hiddenSelections[] = { "cam_led" };
-        hiddenSelectionsTextures[] = { "\LFPowerGrid\data\cctv\lf_camera_led.paa" };
+        hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = { "\LFPowerGrid\data\cctv\lf_camera_led_off.rvmat" };
     };
 
@@ -559,7 +559,7 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
         hiddenSelections[] = {"screen"};
-        hiddenSelectionsTextures[] = {""};
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\cctv\MonitorLF_co.paa"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\cctv\lf_monitor_off.rvmat"};
     };
 
