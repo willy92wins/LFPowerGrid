@@ -2,6 +2,7 @@
 from pathlib import Path
 import csv
 import io
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -114,6 +115,10 @@ def rows():
         return read_table(handle)
 
 
+def has_exact_capacity(text):
+    return bool(re.search(r'(?<![0-9.,])(?<!\d\s)(?<![-+−＋－])(?<![-+−＋－]\s)100 (?:u/s|E/s|ед/с)(?=$|[\s.,;:!?()\[\]{}…、。，；：！？（）【】「」『』・])', text))
+
+
 class ReadTableTests(unittest.TestCase):
     def read_rows(self, body):
         return read_table(io.StringIO(",".join(HEADER) + "\n" + body, newline=""))
@@ -193,7 +198,7 @@ class StringtableCapacity(unittest.TestCase):
             self.assertIn(key, by_key)
             row = by_key[key]
             for col in text_cols:
-                self.assertIn("100", row[col], key + " " + col)
+                self.assertTrue(has_exact_capacity(row[col]), key + ' ' + col)
                 for banned in BANNED:
                     self.assertNotIn(banned, row[col], key + " " + col)
         return by_key
@@ -213,16 +218,72 @@ class StringtableCapacity(unittest.TestCase):
         by_key = self.check_capacity(rows())
         self.check_literals(by_key)
 
+    def test_capacity_marker_requires_exact_value_and_unit(self):
+        positive = [
+            '100 u/s',
+            '容量100 u/s',
+            '最大 100 u/s。',
+            '100 E/s, max',
+            '100 ед/с.',
+            '100 u/s（最大）',
+            'Memory Cell 100 u/s (self-consumption 1 u/s)',
+        ]
+        negative = [
+            '1000 u/s',
+            '1100 u/s',
+            '100.5 u/s',
+            '100,5 u/s',
+            '1,100 u/s',
+            '1.100 u/s',
+            '1 100 u/s',
+            '1\u00a0100 u/s',
+            '100',
+            '100 m/s',
+            '100u/s',
+            '100 u/sX',
+            '100 u/s2',
+            '-100 u/s',
+            '−100 u/s',
+            '－100 u/s',
+            '+100 u/s',
+            '＋100 u/s',
+            '- 100 u/s',
+            '− 100 u/s',
+            '－ 100 u/s',
+            '+ 100 u/s',
+            '＋ 100 u/s',
+            '-100 E/s',
+            '−100 ед/с',
+            '－100 E/s',
+        ]
+        for value in positive:
+            with self.subTest(positive=value):
+                self.assertTrue(has_exact_capacity(value), value)
+        for value in negative:
+            with self.subTest(negative=value):
+                self.assertFalse(has_exact_capacity(value), value)
+
+    def test_negative_capacity_in_english_cell_is_rejected(self):
+        records = [
+            {'Language': key, **{col: '100 u/s' for col in HEADER[1:]}}
+            for key in KEYS
+        ]
+        self.check_capacity(records)
+        target = next(row for row in records if row['Language'] == 'STR_LFPG_AND_Gate_Desc')
+        for signed in ('-100 u/s', '−100 u/s', '－100 u/s'):
+            with self.subTest(signed=signed):
+                target['english'] = signed
+                with self.assertRaisesRegex(AssertionError, r"STR_LFPG_AND_Gate_Desc english"):
+                    self.check_capacity(records)
+
     def test_wrong_capacity_for_newly_added_locale_is_rejected(self):
-        records = []
-        for key in KEYS:
-            row = {"Language": key}
-            for col in HEADER[1:]:
-                row[col] = "100"
-            records.append(row)
-        self.assertIn("japanese", HEADER[1:])
-        for row in records:
-            row["japanese"] = "WRONG"
+        records = [
+            {'Language': key, **{col: '100 u/s' for col in HEADER[1:]}}
+            for key in KEYS
+        ]
+        self.check_capacity(records)
+        japanese = records[0]
+        japanese['japanese'] = 'WRONG'
         with self.assertRaises(AssertionError):
             self.check_capacity(records)
 
