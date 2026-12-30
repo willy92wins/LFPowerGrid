@@ -169,10 +169,14 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
     // StoreNode and DropNode keep both in step.
     protected ref array<ref LFPG_ElecNode> m_NodeList;
 
+    // Next slot of m_NodeList that MarkUnreachedNodes looks at, -1 when it has finished.
+    protected int m_UnreachedCursor;
+
     void LFPG_ElecGraphImpl()
     {
         m_Nodes = new map<string, ref LFPG_ElecNode>;
         m_NodeList = new array<ref LFPG_ElecNode>;
+        m_UnreachedCursor = -1;
         m_Outgoing = new map<string, ref array<ref LFPG_ElecEdge>>;
         m_Incoming = new map<string, ref array<ref LFPG_ElecEdge>>;
         m_DirtyQueue = new array<string>;
@@ -441,6 +445,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         // Step 5: Rebuild component IDs
         m_ComponentsDirty = true;
         RebuildComponents();
+        m_UnreachedCursor = m_NodeList.Count() - 1;
 
         int elapsed = g_Game.GetTime() - startMs;
         m_LastRebuildMs = elapsed;
@@ -2275,6 +2280,29 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         #endif
     }
 
+#ifdef SERVER
+	// Call with the queue drained. A rebuild starts every node from zero and power spreads
+	// from the sources that are on, so what hangs from a source that is off is never
+	// visited: a device that was lit before the rebuild would stay lit. This queues those
+	// nodes once per rebuild, up to nodeBudget each time. It starts from the end because
+	// DropNode fills a gap with the last node, which has been looked at already.
+	protected void MarkUnreachedNodes(int nodeBudget)
+	{
+		int marked = 0;
+		if (m_UnreachedCursor >= m_NodeList.Count())
+			m_UnreachedCursor = m_NodeList.Count() - 1;
+		while (m_UnreachedCursor >= 0 && marked < nodeBudget)
+		{
+			LFPG_ElecNode node = m_NodeList[m_UnreachedCursor];
+			m_UnreachedCursor = m_UnreachedCursor - 1;
+			if (!node || node.m_LastEpoch > 0)
+				continue;
+			MarkNodeDirty(node.m_DeviceId, LFPG_DIRTY_INPUT);
+			marked = marked + 1;
+		}
+	}
+#endif
+
     // ===========================
     // Sprint 4.3: Budgeted propagation with load allocation
     // ===========================
@@ -2331,6 +2359,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
             // v0.7.32 (Bloque C): Also validate during idle periods.
             // Queue is empty — all propagation is complete, safe to check.
+            MarkUnreachedNodes(nodeBudget);
             ValidateConsumerStates(edgeBudget);
             RetryUnresolvedGates();
 
@@ -3069,6 +3098,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
             // v0.7.32 (Bloque C): Validate consumers in steady-state.
             // Only runs when no pending propagation (queue fully drained).
+            MarkUnreachedNodes(nodeBudget);
             ValidateConsumerStates(edgeBudget);
             RetryUnresolvedGates();
             remaining = m_DirtyQueue.Count() - m_DirtyQueueHead;
