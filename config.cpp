@@ -2515,8 +2515,8 @@ class CfgVehicles
         slopeTolerance = 0.0;
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"knob", "light_led"};
-        hiddenSelectionsTextures[] = {"", ""};
-        hiddenSelectionsMaterials[] = {"", ""};
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\speaker\data\speaker_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
+        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\speaker\data\speaker.rvmat", "\LFPowerGrid\data\speaker\data\speaker_led_off.rvmat"};
     };
 
     // ---- Speaker (placed device, CONSUMER 1 IN) ----
@@ -2534,12 +2534,8 @@ class CfgVehicles
         isDeployable = 0;
 
         hiddenSelections[] = {"knob", "light_led"};
-        hiddenSelectionsTextures[] = {"", ""};
-        hiddenSelectionsMaterials[] =
-        {
-            "",
-            "\LFPowerGrid\data\speaker\data\speaker_led_off.rvmat"
-        };
+        hiddenSelectionsTextures[] = {"\LFPowerGrid\data\speaker\data\speaker_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
+        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\speaker\data\speaker.rvmat", "\LFPowerGrid\data\speaker\data\speaker_led_off.rvmat"};
 
         class AnimationSources
         {
