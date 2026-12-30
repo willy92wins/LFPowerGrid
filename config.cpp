@@ -1805,10 +1805,10 @@ class CfgVehicles
         hiddenSelections[] = {"bolt", "light_led", "screen", "camo"};
         hiddenSelectionsTextures[] =
         {
-            "\LFPowerGrid\data\door_controller\data\door_controller_grey.paa",
-            "\LFPowerGrid\data\electric_stove\electric_stove_red.paa",
-            "\LFPowerGrid\data\door_controller\data\door_controller_grey.paa",
-            "\LFPowerGrid\data\door_controller\data\door_controller_grey.paa"
+            "\LFPowerGrid\data\door_controller\data\door_controller_co.paa",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "\LFPowerGrid\data\door_controller\data\door_controller_co.paa",
+            "\LFPowerGrid\data\door_controller\data\door_controller_co.paa"
         };
         hiddenSelectionsMaterials[] =
         {
