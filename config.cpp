@@ -1879,15 +1879,15 @@ class CfgVehicles
         hiddenSelectionsTextures[] =
         {
             "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster_co.paa",
-            "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster_glass.paa",
-            "",
-            "",
+            "#(argb,8,8,3)color(0.13,0.155,0.13,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
             ""
         };
         hiddenSelectionsMaterials[] =
         {
-            "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster.rvmat",
-            "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster.rvmat",
+            "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster_cuerpo.rvmat",
+            "\LFPowerGrid\data\comun\plastico_brillo.rvmat",
             "\LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
             "\LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
             ""
@@ -1917,15 +1917,15 @@ class CfgVehicles
         hiddenSelectionsTextures[] =
         {
             "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster_co.paa",
-            "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster_glass.paa",
-            "",
-            "",
+            "#(argb,8,8,3)color(0.13,0.155,0.13,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
+            "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
             ""
         };
         hiddenSelectionsMaterials[] =
         {
-            "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster.rvmat",
-            "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster.rvmat",
+            "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster_cuerpo.rvmat",
+            "\LFPowerGrid\data\comun\plastico_brillo.rvmat",
             "\LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
             "\LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
             ""
