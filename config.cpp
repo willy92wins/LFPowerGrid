@@ -332,7 +332,7 @@ class CfgVehicles
         physLayer = "item_large";
         isDeployable = 0;
         hiddenSelections[] = {"light_emit"};
-        hiddenSelectionsTextures[] = {""};
+        hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\ceiling_light\lf_ceiling_light.rvmat"};
     };
 
