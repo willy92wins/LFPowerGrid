@@ -287,7 +287,8 @@ class LFPG_RPCServerHandlerImpl
 		{
 			nearestDistSq = distToDstSq;
 		}
-		if (nearestDistSq > 16.0)
+		// Same reach as the client action and the rest of the requests.
+		if (nearestDistSq > LFPG_INTERACT_DIST_M * LFPG_INTERACT_DIST_M)
         {
 			LFPG_Util.RateLimitedWarn(sender, "finish_distance", "[FinishWiring-Server] denied (too far from both endpoints)");
             PlayerBase.LFPG_SendClientMsg(player, "Too far from device.");
@@ -839,6 +840,10 @@ class LFPG_RPCServerHandlerImpl
 				vanillaObj = LFPG_DeviceAPI.ResolveVanillaDevice(vanillaId);
 			if (vanillaObj && LFPG_DeviceAPI.HasWireStore(vanillaObj))
 				return false;
+			// Left out like the owners above, and only after the safety check.
+			array<ref LFPG_WireData> vanillaWires = manager.GetVanillaWires(vanillaId);
+			if (vanillaId != srcId && (!vanillaWires || !FinishWiringEndsInPort(vanillaWires, dstId, dstPort)))
+				continue;
 			if (!FinishWiringCollectOwner(finish, vanillaObj, vanillaId, false, srcId, srcPort, dstId, dstPort, creatorId, allowOthers))
 				return false;
 		}

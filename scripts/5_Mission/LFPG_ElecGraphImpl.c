@@ -3052,7 +3052,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             RetryUnresolvedGates();
             remaining = m_DirtyQueue.Count() - m_DirtyQueueHead;
         }
-        else if (m_DirtyQueueHead >= LFPG_DIRTY_QUEUE_COMPACT_THRESHOLD)
+        else if (m_DirtyQueueHead >= LFPG_DIRTY_QUEUE_COMPACT_THRESHOLD && m_DirtyQueueHead >= remaining)
         {
 			// Move the pending suffix forward once; retain this array and FIFO order.
 			int ci;

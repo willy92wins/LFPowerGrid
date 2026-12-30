@@ -3354,6 +3354,40 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     }
     protected void LFPG_ProcessStartupValidationSlice()
     {
+        // One slice per tick kept 2000 devices without wiring for almost a minute after
+        // each restart. Cheap slices now share the tick until its budget is spent.
+        int budgetStart = TickCount(0);
+        int prunedBefore;
+        bool goOn = m_ValidationActive;
+        while (goOn)
+        {
+            prunedBefore = m_ValidationOwnersPruned;
+            LFPG_RunValidationStep();
+            goOn = m_ValidationActive && LFPG_IsValidationSlicePhase();
+            // Pruned owners are sent to the players: one slice of them per tick at most.
+            if (m_ValidationOwnersPruned > prunedBefore)
+                goOn = false;
+            if (TickCount(budgetStart) >= LFPG_STARTUP_VALIDATE_BUDGET_TICKS)
+                goOn = false;
+        }
+    }
+    // The other phases do all their work at once and keep a tick of their own.
+    protected bool LFPG_IsValidationSlicePhase()
+    {
+        if (m_ValidationPhase == LFPG_VALIDATE_RESOLVE_VANILLA)
+            return true;
+        if (m_ValidationPhase == LFPG_VALIDATE_RESOLVE_LFPG)
+            return true;
+        if (m_ValidationPhase == LFPG_VALIDATE_BUILD_VALID)
+            return true;
+        if (m_ValidationPhase == LFPG_VALIDATE_REFRESH_LFPG)
+            return true;
+        if (m_ValidationPhase == LFPG_VALIDATE_REFRESH_VANILLA)
+            return true;
+        return m_ValidationPhase == LFPG_VALIDATE_PRUNE_LFPG;
+    }
+    protected void LFPG_RunValidationStep()
+    {
         if (!m_ValidationActive)
             return;
         if (m_ValidationPhase == LFPG_VALIDATE_RESOLVE_VANILLA)
@@ -3575,8 +3609,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     // Strike state rides the vanilla JSON store as an additive field
     // (LFPG_VanillaWireEntry.m_UnresolvedStrikes, no schema bump: a v0.7.44-style
     // additive field that old readers ignore and new readers default to 0).
-    protected int PruneUnresolvableVanillaWires()
+    protected int PruneUnresolvableVanillaWires(out bool networkChanged)
     {
+        networkChanged = false;
         #ifdef SERVER
         int totalPruned = 0;
         int totalMarked = 0;
@@ -3698,12 +3733,15 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         {
             m_VanillaWires.Remove(emptyOwners[eo]);
         }
-        // totalRelinked gates dirty too (review round 3, blocker 1): a relink
-        // registers the endpoint under the persisted id, but the graph edges
-        // only come back when the deferred rebuild runs. The dirty flag
-        // propagates to needsDeferredRebuild (vanillaDirtyBeforeFlush) with
-        // no dependency on a previous strike or another network event.
-        if (totalPruned > 0 || totalMarked > 0 || totalRecovered > 0 || totalRelinked > 0)
+        // totalRelinked counts as a change too (review round 3, blocker 1): a
+        // relink registers the endpoint under the persisted id, but the graph
+        // edges only come back when the deferred rebuild runs, with no
+        // dependency on a previous strike or another network event.
+        // A strike only counts restarts without the device: it has to reach
+        // the disk, but the network stays as it was.
+        if (totalPruned > 0 || totalRecovered > 0 || totalRelinked > 0)
+            networkChanged = true;
+        if (networkChanged || totalMarked > 0)
         {
             string shPruneMsg = "[SelfHeal] Safe prune summary: deleted=" + totalPruned.ToString() + " marked=" + totalMarked.ToString() + " recovered=" + totalRecovered.ToString() + " relinked=" + totalRelinked.ToString() + " quarantined=" + totalQuarantined.ToString() + " empty_owners=" + emptyOwners.Count().ToString();
             LFPG_Util.Info(shPruneMsg);
@@ -3813,7 +3851,10 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 }
             }
         }
-        int vanillaPruneCount = PruneUnresolvableVanillaWires();
+        // Read before the pass, because a strike leaves the file dirty as well.
+        bool vanillaDirtyBeforePrune = m_VanillaDirty;
+        bool vanillaNetworkChanged = false;
+        int vanillaPruneCount = PruneUnresolvableVanillaWires(vanillaNetworkChanged);
         LFPG_DeviceRegistry.Get().PruneNullEntries();
         array<EntityAI> allAfterPrune = new array<EntityAI>;
         LFPG_DeviceRegistry.Get().GetAll(allAfterPrune);
@@ -3852,7 +3893,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_CachedValidIds = null;
         bool vanillaDirtyBeforeFlush = m_VanillaDirty;
         bool needsDeferredRebuild = false;
-        if (newlyResolved > 0 || pruneCount > 0 || vanillaPruneCount > 0 || vanillaDirtyBeforeFlush)
+        if (newlyResolved > 0 || pruneCount > 0 || vanillaNetworkChanged || vanillaDirtyBeforePrune)
         {
             needsDeferredRebuild = true;
         }
@@ -3883,7 +3924,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         else
         {
-            LFPG_Util.Info("[DeferredPrune] rebuild=skipped newly_resolved=0 lfpg_pruned=0 vanilla_pruned=0 vanilla_dirty=0");
+            LFPG_Util.Info("[DeferredPrune] rebuild=skipped: no device or wire changed");
         }
         int deferredDurationMs = g_Game.GetTime() - deferredStartMs;
         int vanillaDirtySummary = 0;

@@ -294,7 +294,8 @@ static const float LFPG_VANILLA_RELINK_RADIUS = 0.40;  // conservative relink sc
 static const float LFPG_VANILLA_FLUSH_S = 5.0;
 static const int   LFPG_FULLSYNC_SENDS_PER_TICK = 4;
 static const int   LFPG_FULLSYNC_EXAMINES_PER_TICK = 128;  // devices checked for range per tick; out of range ones send nothing
-static const int   LFPG_STARTUP_VALIDATE_OWNERS_PER_TICK = 16;
+static const int   LFPG_STARTUP_VALIDATE_OWNERS_PER_TICK = 16;    // per slice; a tick runs more slices while its budget lasts
+static const int   LFPG_STARTUP_VALIDATE_BUDGET_TICKS = 40000;     // TickCount units, about 4 ms
 static const int   LFPG_REMOTE_PAIR_CAP = 32;
 
 // World coordinate bounds for waypoint validation (generous for custom maps up to 20km).
@@ -552,7 +553,8 @@ static const float LFPG_PROPAGATE_TICK_MS = 100.0;
 
 // ---- Dirty queue compaction (Sprint 4.2 S2, H4) ----
 // Head-index approach: entries are consumed from the front via m_DirtyQueueHead.
-// Physical compaction only occurs when head exceeds this threshold.
+// Physical compaction only occurs when head exceeds this threshold and at least
+// as many entries were consumed as are pending, so a long queue is not copied over and over.
 // Prevents per-tick array copies while bounding memory growth.
 static const int LFPG_DIRTY_QUEUE_COMPACT_THRESHOLD = 128;
 
