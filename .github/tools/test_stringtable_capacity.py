@@ -125,7 +125,7 @@ class ReadTableTests(unittest.TestCase):
 
     def test_missing_and_reordered_locale_headers(self):
         missing = HEADER[:-1]
-        reordered = HEADER[:2] + [HEADER[3], HEADER[2]] + HEADER[4:]
+        reordered = HEADER[:-2] + (HEADER[-1], HEADER[-2])
         for label, header in (("missing locale", missing), ("reordered locale", reordered)):
             with self.subTest(label=label), self.assertRaisesRegex(ValueError, "expected header"):
                 read_table(io.StringIO(",".join(header) + "\n", newline=""))
