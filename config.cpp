@@ -1171,6 +1171,7 @@ class CfgVehicles
         isDeployable = 0;
 
         hiddenSelections[] = {"light_led"};
+        hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\sensor\motion_sensor_off.rvmat"};
 
         class DamageSystem
