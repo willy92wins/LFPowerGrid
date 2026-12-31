@@ -166,10 +166,6 @@ class LFPG_ActionPairRemote : ActionSingleUseBase
         // Visual feedback: button 1 press + red LED flash
         rc.LFPG_FlashLED1Red();
 
-        // Sound feedback
-        vector rcPos = rc.GetPosition();
-        SEffectManager.PlaySound(LFPG_INTERCOM_SND_KNOB_CLICK, rcPos);
-
         // Sync updated paired list to client for dynamic action text
         if (pb)
         {
@@ -179,5 +175,16 @@ class LFPG_ActionPairRemote : ActionSingleUseBase
                 rc.LFPG_SyncPairedListToClient(identity);
             }
         }
+    }
+
+    // SEffectManager makes no sound on the server: there it only raises script errors.
+    override void OnExecuteClient(ActionData action_data)
+    {
+        super.OnExecuteClient(action_data);
+
+        if (!action_data || !action_data.m_MainItem)
+            return;
+
+        SEffectManager.PlaySound(LFPG_INTERCOM_SND_KNOB_CLICK, action_data.m_MainItem.GetPosition());
     }
 };

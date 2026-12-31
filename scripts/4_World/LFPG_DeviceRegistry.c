@@ -12,6 +12,9 @@ class LFPG_DeviceRegistry
     protected static ref LFPG_DeviceRegistry s_Instance;
 
     protected ref TStringManagedMap m_ById;
+	// The keys of m_ById. map.GetKey(i) and map.GetElement(i) step through the map from
+	// its start, so walking m_ById by index costs the square of its size.
+	protected ref array<string> m_Ids;
 	protected ref map<string, bool> m_AmbiguousIds;
 	protected ref array<EntityAI> m_AllRegistered;
     protected string m_LastFindId;
@@ -20,6 +23,7 @@ class LFPG_DeviceRegistry
     void LFPG_DeviceRegistry()
     {
         m_ById = new TStringManagedMap;
+		m_Ids = new array<string>;
 		m_AmbiguousIds = new map<string, bool>;
 		m_AllRegistered = new array<EntityAI>;
         m_LastFindId = "";
@@ -65,14 +69,23 @@ class LFPG_DeviceRegistry
 
 			if (m_AllRegistered.Find(current) < 0)
 				m_AllRegistered.Insert(current);
-			m_ById.Remove(deviceId);
+			DropId(deviceId);
 			m_AmbiguousIds.Set(deviceId, true);
 			LFPG_Util.Error("[DeviceRegistry] Ambiguous live deviceId latched until restart: " + deviceId);
 			return;
 		}
 
         m_ById[deviceId] = obj;
+        m_Ids.Insert(deviceId);
     }
+
+	protected void DropId(string deviceId)
+	{
+		m_ById.Remove(deviceId);
+		int slot = m_Ids.Find(deviceId);
+		if (slot >= 0)
+			m_Ids.Remove(slot);
+	}
 
     void Unregister(string deviceId, EntityAI objExpected = null)
     {
@@ -100,7 +113,7 @@ class LFPG_DeviceRegistry
         {
             EntityAI current = EntityAI.Cast(currentRaw);
             if (!objExpected || objExpected == current)
-                m_ById.Remove(deviceId);
+                DropId(deviceId);
         }
     }
 
@@ -141,7 +154,7 @@ class LFPG_DeviceRegistry
                 obj = EntityAI.Cast(objRaw);
                 if (!obj)
                 {
-                    m_ById.Remove(deviceId);
+                    DropId(deviceId);
                     m_LastFindId = "";
                     m_LastFindEnt = null;
                     return null;
@@ -165,7 +178,7 @@ class LFPG_DeviceRegistry
             obj = EntityAI.Cast(objRaw);
             if (!obj)
             {
-                m_ById.Remove(deviceId);
+                DropId(deviceId);
                 if (m_LastFindId == deviceId)
                 {
                     m_LastFindId = "";
@@ -237,21 +250,20 @@ class LFPG_DeviceRegistry
         // Dedup by entity pointer in O(n): a hashed seen-map replaces the former
         // O(n^2) outArr.Find() scan. Object-keyed maps are a vanilla pattern
         // (scripts/4_world/classes/useractionscomponent/actiontargets.c:4
-        // map<Object,Object>). Output order and contents are unchanged.
+        // map<Object,Object>).
         ref map<Object, Object> seen = new map<Object, Object>;
 
         int i;
-        for (i = 0; i < m_ById.Count(); i = i + 1)
+        for (i = 0; i < m_Ids.Count(); i = i + 1)
         {
-            EntityAI ent = EntityAI.Cast(m_ById.GetElement(i));
+            EntityAI ent = EntityAI.Cast(m_ById.Get(m_Ids[i]));
             if (!ent) continue;
 
             if (seen.Contains(ent))
             {
                 // Log the duplicate key for debugging
-                string dupKey = m_ById.GetKey(i);
                 string dedupMsg = "[DeviceRegistry] DEDUP: dupKey=";
-                dedupMsg = dedupMsg + dupKey;
+                dedupMsg = dedupMsg + m_Ids[i];
                 dedupMsg = dedupMsg + " type=";
                 dedupMsg = dedupMsg + ent.GetType();
                 LFPG_Util.Warn(dedupMsg);
@@ -289,19 +301,19 @@ class LFPG_DeviceRegistry
         ref array<string> nullKeys = new array<string>;
 
         int i;
-        for (i = 0; i < m_ById.Count(); i = i + 1)
+        for (i = 0; i < m_Ids.Count(); i = i + 1)
         {
-            EntityAI ent = EntityAI.Cast(m_ById.GetElement(i));
+            EntityAI ent = EntityAI.Cast(m_ById.Get(m_Ids[i]));
             if (!ent)
             {
-                nullKeys.Insert(m_ById.GetKey(i));
+                nullKeys.Insert(m_Ids[i]);
             }
         }
 
         int k;
         for (k = 0; k < nullKeys.Count(); k = k + 1)
         {
-            m_ById.Remove(nullKeys[k]);
+            DropId(nullKeys[k]);
         }
 
 		int safetyPruned = 0;
