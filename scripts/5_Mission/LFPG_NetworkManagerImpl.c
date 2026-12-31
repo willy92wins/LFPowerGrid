@@ -152,6 +152,10 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected ref array<EntityAI> m_RegisteredBatteries;
     // When each battery of m_RegisteredBatteries last settled its energy, in ms.
     protected ref array<int> m_RegisteredBatteryMs;
+    // Reused by LFPG_TickBatteriesInternal: the batteries of this slice and the last
+    // settlement of each network, keyed by component Id.
+    protected ref array<int> m_BatterySliceIndices;
+    protected ref map<int, int> m_BatterySettleMs;
 	protected ref map<string, float> m_BatteryRebuildGeneration;
 	protected ref map<string, float> m_BatteryRebuildDemand;
     protected ref array<EntityAI> m_RegisteredIntercoms;
@@ -298,6 +302,8 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_RegisteredLasers = new array<EntityAI>;
         m_RegisteredBatteries = new array<EntityAI>;
         m_RegisteredBatteryMs = new array<int>;
+        m_BatterySliceIndices = new array<int>;
+        m_BatterySettleMs = new map<int, int>;
         m_RegisteredIntercoms = new array<EntityAI>;
         m_RegisteredFurnaces = new array<EntityAI>;
         m_RegisteredFridges = new array<EntityAI>;
@@ -6447,8 +6453,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
     }
     // Settles the batteries of the networks that fall in this slice. A network is never
-    // split between slices: with two of its batteries read at different moments, a switch
-    // flipped in between would charge one with energy the other never gave.
+    // split between slices and all its batteries use the same interval: read at different
+    // moments, a switch flipped in between (or two networks joined from different slices)
+    // would charge one with energy the other never gave.
     protected void LFPG_TickBatteriesInternal(int slice)
     {
         #ifdef SERVER
@@ -6461,14 +6468,24 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         string hpZone = "";
         string hpPart = "";
         int bi;
+        int si;
         int dirtyCount = 0;
+        EntityAI batEnt = null;
+        string batId = "";
+        LFPG_ElecNode node = null;
+        // The batteries of a network share a slice and settle in the same pass, and all
+        // of them use the interval since the last of them settled. Each one's own
+        // interval multiplied the same cable by two different times when two networks
+        // joined, and the extra energy came from nowhere.
+        m_BatterySliceIndices.Clear();
+        m_BatterySettleMs.Clear();
         for (bi = 0; bi < batCount; bi = bi + 1)
         {
-            EntityAI batEnt = m_RegisteredBatteries[bi];
+            batEnt = m_RegisteredBatteries[bi];
             if (!batEnt)
                 continue;
-            string batId = LFPG_DeviceAPI.GetDeviceId(batEnt);
-            ref LFPG_ElecNode node = null;
+            batId = LFPG_DeviceAPI.GetDeviceId(batEnt);
+            node = null;
             if (batId != "")
                 node = m_Graph.GetNode(batId);
             if (!node)
@@ -6482,7 +6499,22 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 nodeSlice = node.m_ComponentId % LFPG_BATTERY_SLICES;
             if (nodeSlice != slice)
                 continue;
-            float deltaSec = (nowMs - m_RegisteredBatteryMs[bi]) * 0.001;
+            m_BatterySliceIndices.Insert(bi);
+            int settledMs = m_RegisteredBatteryMs[bi];
+            if (!m_BatterySettleMs.Contains(node.m_ComponentId) || settledMs > m_BatterySettleMs.Get(node.m_ComponentId))
+                m_BatterySettleMs.Set(node.m_ComponentId, settledMs);
+        }
+        for (si = 0; si < m_BatterySliceIndices.Count(); si = si + 1)
+        {
+            bi = m_BatterySliceIndices[si];
+            batEnt = m_RegisteredBatteries[bi];
+            batId = LFPG_DeviceAPI.GetDeviceId(batEnt);
+            node = null;
+            if (batId != "")
+                node = m_Graph.GetNode(batId);
+            if (!node)
+                continue;
+            float deltaSec = (nowMs - m_BatterySettleMs.Get(node.m_ComponentId)) * 0.001;
             if (deltaSec < 0.1)
                 continue;
             m_RegisteredBatteryMs[bi] = nowMs;

@@ -35,6 +35,18 @@ jobs:
       - name: Graph capacity refresh (offline source slice)
         run: python .github/tools/test_graph_capacity_refresh.py
 
+      - name: Battery settlement per network (offline source slice)
+        run: python .github/tools/test_battery_settlement.py
+
+      - name: MarkUnreachedNodes budget (offline source slice)
+        run: python .github/tools/test_mark_unreached_nodes.py
+
+      - name: Spread device schedule (offline source slice)
+        run: python .github/tools/test_spread_devices.py
+
+      - name: Remote controller sounds on the client (offline)
+        run: python .github/tools/test_remote_sound_client.py
+
       - name: Sweep the addon
         run: python .github/tools/enforce_checks.py --root .
 

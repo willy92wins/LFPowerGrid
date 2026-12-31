@@ -408,7 +408,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         ref array<string> emptyNodes = new array<string>;
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_NodeList.Count());
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
         for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
             ref LFPG_ElecNode listedNode = m_NodeList[ni];
@@ -1307,7 +1307,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
         int ri;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_NodeList.Count());
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
         for (ri = 0; ri < m_NodeList.Count(); ri = ri + 1)
         {
             ref LFPG_ElecNode rNode = m_NodeList[ri];
@@ -1322,7 +1322,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_NodeList.Count());
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
         for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
             ref LFPG_ElecNode startNode = m_NodeList[ni];
@@ -2017,7 +2017,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         int count = 0;
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_NodeList.Count());
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
         for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
             ref LFPG_ElecNode node = m_NodeList[ni];
@@ -2102,7 +2102,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         ref array<int> oldNodeTypes = new array<int>;
         int sni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_NodeList.Count());
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
         for (sni = 0; sni < m_NodeList.Count(); sni = sni + 1)
         {
             ref LFPG_ElecNode snapNode = m_NodeList[sni];
@@ -2207,7 +2207,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_NodeList.Count());
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
         for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
             ref LFPG_ElecNode node = m_NodeList[ni];
@@ -2224,7 +2224,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         #ifdef SERVER
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_NodeList.Count());
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
         for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
             ref LFPG_ElecNode node = m_NodeList[ni];
@@ -2259,21 +2259,24 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 	// Call with the queue drained. A rebuild starts every node from zero and power spreads
 	// from the sources that are on, so what hangs from a source that is off is never
 	// visited: a device that was lit before the rebuild would stay lit. This queues those
-	// nodes once per rebuild, up to nodeBudget each time. It starts from the end because
-	// DropNode fills a gap with the last node, which has been looked at already.
+	// nodes once per rebuild. It starts from the end because DropNode fills a gap with
+	// the last node, which has been looked at already. The budget bounds what this call
+	// looks at, not only what it queues: a run of reached nodes must not turn one call
+	// into a walk over the whole graph.
 	protected void MarkUnreachedNodes(int nodeBudget)
 	{
-		int marked = 0;
+		int scanned = 0;
 		if (m_UnreachedCursor >= m_NodeList.Count())
 			m_UnreachedCursor = m_NodeList.Count() - 1;
-		while (m_UnreachedCursor >= 0 && marked < nodeBudget)
+		for (scanned = 0; scanned < nodeBudget; scanned = scanned + 1)
 		{
+			if (m_UnreachedCursor < 0)
+				break;
 			LFPG_ElecNode node = m_NodeList[m_UnreachedCursor];
 			m_UnreachedCursor = m_UnreachedCursor - 1;
 			if (!node || node.m_LastEpoch > 0)
 				continue;
 			MarkNodeDirty(node.m_DeviceId, LFPG_DIRTY_INPUT);
-			marked = marked + 1;
 		}
 	}
 #endif
@@ -3913,7 +3916,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         }
 
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", nodeTotal, checked);
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", nodeTotal, 0);
 
         return fixed;
         #else
@@ -3930,7 +3933,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         #ifdef SERVER
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_NodeList.Count());
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
         for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
             ref LFPG_ElecNode node = m_NodeList[ni];
