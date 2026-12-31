@@ -2,8 +2,8 @@
 // LF_PowerGrid - Ghost PAS Receiver (v1.0.0)
 //
 // Invisible PAS receiver entity used by LFPG_Speaker.
-// Inherits PASReceiver in config so the C++ engine routes
-// PAS broadcast audio to this entity's world position.
+// Its config has simulation = "pasreceiver", so the C++ engine
+// routes PAS broadcast audio to this entity's world position.
 //
 // No CompEM needed — PASReceiver is passive. The engine
 // detects entities of this class and plays PAS audio at
@@ -15,7 +15,7 @@
 //
 // All player interaction blocked.
 // NOT persisted — re-created by Speaker in AfterStoreLoad.
-// Config: scope=1 (not spawnable), Stone.p3d (invisible).
+// Config: scope=1 (not spawnable), empty.p3d (no geometry).
 // =========================================================
 
 class LFPG_GhostPASReceiver : PASReceiver

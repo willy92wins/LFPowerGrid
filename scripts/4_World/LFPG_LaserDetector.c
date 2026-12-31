@@ -145,6 +145,11 @@ class LFPG_LaserDetector_Kit : LFPG_KitBase
         return 1;
     }
 
+    override float LFPG_GetWallYawOffset()
+    {
+        return -90.0;
+    }
+
     override float LFPG_GetPitchOffset()
     {
         return 90.0;
