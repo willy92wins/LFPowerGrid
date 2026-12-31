@@ -2139,7 +2139,7 @@ class CfgVehicles
         carveNavmesh = 1;
         physLayer = "item_large";
         isDeployable = 0;
-        hiddenSelections[] = {"zbytek"};
+        hiddenSelections[] = {};
 
         // Accepts vanilla CarBattery or TruckBattery as attachment.
         // Slots are defined in vanilla CfgSlots — no custom slot needed.
