@@ -516,9 +516,8 @@ static const int LFPG_DFS_MAX_VISITED = 2048;
 // MAX_NODES_PER_COMPONENT: max nodes in a single connected island/subnet.
 // Prevents any one subnet from degrading server tick rate without
 // blocking unrelated subnets from other players (fixes Audit2 #2).
-// MAX_NODES_GLOBAL: hard-cap O(1) safety net for total graph size.
+// There is no limit on the whole server: the graph only walks the subnet it changes.
 static const int LFPG_MAX_NODES_PER_COMPONENT = 256;
-static const int LFPG_MAX_NODES_GLOBAL        = 2048;
 
 // v0.7.32 (Bloque C): Consumer Zombie Validation — periodic sweep constants.
 // Tick interval between validation batches (ProcessDirtyQueue call count).

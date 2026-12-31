@@ -91,9 +91,16 @@ class LFPG_ActionActivateRemote : ActionSingleUseBase
 
         // Visual feedback: button 2 press + green LED flash
         rc.LFPG_FlashLED2Green();
+    }
 
-        // Sound feedback
-        vector rcPos = rc.GetPosition();
-        SEffectManager.PlaySound(LFPG_INTERCOM_SND_RF_BEEP, rcPos);
+    // SEffectManager makes no sound on the server: there it only raises script errors.
+    override void OnExecuteClient(ActionData action_data)
+    {
+        super.OnExecuteClient(action_data);
+
+        if (!action_data || !action_data.m_MainItem)
+            return;
+
+        SEffectManager.PlaySound(LFPG_INTERCOM_SND_RF_BEEP, action_data.m_MainItem.GetPosition());
     }
 };

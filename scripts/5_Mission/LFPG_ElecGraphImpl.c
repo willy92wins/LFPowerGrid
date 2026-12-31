@@ -101,7 +101,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
     // Periodic sweep of consumer nodes to detect and fix "zombie" powered state.
     // m_ValidateTickCount: counts ProcessDirtyQueue calls (advances even when idle).
     // m_LastValidateTick: tick count when last validation batch ran.
-    // m_ValidateNodeIdx: round-robin index into m_Nodes for budgeted batching.
+    // m_ValidateNodeIdx: round-robin index into m_NodeList for budgeted batching.
     // m_ValidateFixCount: telemetry — total zombies fixed since startup.
     protected int m_ValidateTickCount;
     protected int m_LastValidateTick;
@@ -164,9 +164,19 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
     protected ref map<string, int> m_PoweredIncomingMemo;
     protected ref map<string, bool> m_HasEnabledDownstreamMemo;
 
+    // Same nodes as m_Nodes. map.GetKey(i) and map.GetElement(i) step through the
+    // map from its start, so walking m_Nodes by index costs the square of its size.
+    // StoreNode and DropNode keep both in step.
+    protected ref array<ref LFPG_ElecNode> m_NodeList;
+
+    // Next slot of m_NodeList that MarkUnreachedNodes looks at, -1 when it has finished.
+    protected int m_UnreachedCursor;
+
     void LFPG_ElecGraphImpl()
     {
         m_Nodes = new map<string, ref LFPG_ElecNode>;
+        m_NodeList = new array<ref LFPG_ElecNode>;
+        m_UnreachedCursor = -1;
         m_Outgoing = new map<string, ref array<ref LFPG_ElecEdge>>;
         m_Incoming = new map<string, ref array<ref LFPG_ElecEdge>>;
         m_DirtyQueue = new array<string>;
@@ -288,6 +298,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 		ClearVanillaChargers();
         // Clear everything
         m_Nodes.Clear();
+        m_NodeList.Clear();
         m_Outgoing.Clear();
         m_Incoming.Clear();
         m_DirtyQueue.Clear();
@@ -397,10 +408,11 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         ref array<string> emptyNodes = new array<string>;
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_Nodes.Count());
-        for (ni = 0; ni < m_Nodes.Count(); ni = ni + 1)
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
+        for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
-            string nid = m_Nodes.GetKey(ni);
+            ref LFPG_ElecNode listedNode = m_NodeList[ni];
+            string nid = listedNode.m_DeviceId;
             bool hasOut = false;
             bool hasIn = false;
 
@@ -419,7 +431,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         int ei;
         for (ei = 0; ei < emptyNodes.Count(); ei = ei + 1)
         {
-            m_Nodes.Remove(emptyNodes[ei]);
+            DropNode(emptyNodes[ei]);
             m_Outgoing.Remove(emptyNodes[ei]);
             m_Incoming.Remove(emptyNodes[ei]);
             // v0.7.45 (H5): Consistent with OnDeviceRemoved and CleanupOrphanNode.
@@ -433,6 +445,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         // Step 5: Rebuild component IDs
         m_ComponentsDirty = true;
         RebuildComponents();
+        m_UnreachedCursor = m_NodeList.Count() - 1;
 
         int elapsed = g_Game.GetTime() - startMs;
         m_LastRebuildMs = elapsed;
@@ -529,17 +542,6 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         #endif
     }
 
-	// Count distinct missing endpoints before admitting any new node.
-	protected bool WouldExceedGlobalNodeLimit(string sourceId, string targetId)
-	{
-		int projectedCount = m_NodeCount;
-		if (!m_Nodes.Contains(sourceId))
-			projectedCount = projectedCount + 1;
-		if (targetId != sourceId && !m_Nodes.Contains(targetId))
-			projectedCount = projectedCount + 1;
-		return projectedCount > LFPG_MAX_NODES_GLOBAL;
-	}
-
     override bool OnWireAdded(string sourceId, string targetId, string sourcePort, string targetPort, LFPG_WireData wireRef)
     {
         #ifdef SERVER
@@ -553,17 +555,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             return false;
 
         // ==========================================
-        // PASO 1: Global hard-cap O(1)
-        // ==========================================
-		if (WouldExceedGlobalNodeLimit(sourceId, targetId))
-        {
-            string capMsg = "[ElecGraph] OnWireAdded REJECTED: global cap (" + m_NodeCount.ToString() + "/" + LFPG_MAX_NODES_GLOBAL.ToString() + ")";
-            LFPG_Util.Warn(capMsg);
-            return false;
-        }
-
-        // ==========================================
-        // PASO 2: Component Watchdog (v0.7.31)
+        // PASO 1: Component Watchdog (v0.7.31)
         // ==========================================
         ref LFPG_ElecNode nodeA;
         ref LFPG_ElecNode nodeB;
@@ -1009,13 +1001,31 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
     }
 
 #ifdef SERVER
+	// A node enters and leaves m_Nodes and m_NodeList together. Only for a device not in the graph yet.
+	protected void StoreNode(LFPG_ElecNode node)
+	{
+		m_Nodes.Set(node.m_DeviceId, node);
+		m_NodeList.Insert(node);
+	}
+
+	protected void DropNode(string deviceId)
+	{
+		ref LFPG_ElecNode node;
+		if (!m_Nodes.Find(deviceId, node))
+			return;
+		m_Nodes.Remove(deviceId);
+		int slot = m_NodeList.Find(node);
+		if (slot >= 0)
+			m_NodeList.Remove(slot);
+	}
+
     // v0.7.45 (H5): Clean up cached NetworkIDs for the removed node.
     // Without this, m_NodeNetLow/High grow unbounded on servers with
     // device turnover. CleanupOrphanNode handles neighbors, but the
     // primary removed node never passes through that path.
     protected void DropRemovedNodeMaps(string deviceId)
     {
-        m_Nodes.Remove(deviceId);
+        DropNode(deviceId);
         m_Outgoing.Remove(deviceId);
         m_Incoming.Remove(deviceId);
         m_NodeNetLow.Remove(deviceId);
@@ -1297,10 +1307,10 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
         int ri;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_Nodes.Count());
-        for (ri = 0; ri < m_Nodes.Count(); ri = ri + 1)
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
+        for (ri = 0; ri < m_NodeList.Count(); ri = ri + 1)
         {
-            ref LFPG_ElecNode rNode = m_Nodes.GetElement(ri);
+            ref LFPG_ElecNode rNode = m_NodeList[ri];
             if (rNode)
                 rNode.m_ComponentId = -1;
         }
@@ -1312,10 +1322,10 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_Nodes.Count() * 2);
-        for (ni = 0; ni < m_Nodes.Count(); ni = ni + 1)
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
+        for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
-            ref LFPG_ElecNode startNode = m_Nodes.GetElement(ni);
+            ref LFPG_ElecNode startNode = m_NodeList[ni];
             if (!startNode)
                 continue;
             if (startNode.m_ComponentId != -1)
@@ -1325,7 +1335,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             int compSize = 0;
 
             ref array<string> queue = new array<string>;
-            queue.Insert(m_Nodes.GetKey(ni));
+            queue.Insert(startNode.m_DeviceId);
             int head = 0;
 
             while (head < queue.Count())
@@ -1492,7 +1502,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             }
         }
 
-        m_Nodes.Set(deviceId, node);
+        StoreNode(node);
         m_NodeCount = m_Nodes.Count();
 		TrackVanillaCharger(deviceId, obj);
         #endif
@@ -1866,10 +1876,6 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         if (sourceId == "" || targetId == "")
             return false;
 
-        // Global hard-cap
-		if (WouldExceedGlobalNodeLimit(sourceId, targetId))
-            return true;
-
         int limit = LFPG_MAX_NODES_PER_COMPONENT;
 
         ref LFPG_ElecNode nodeA;
@@ -2011,10 +2017,10 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         int count = 0;
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_Nodes.Count());
-        for (ni = 0; ni < m_Nodes.Count(); ni = ni + 1)
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
+        for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
-            ref LFPG_ElecNode node = m_Nodes.GetElement(ni);
+            ref LFPG_ElecNode node = m_NodeList[ni];
             if (node && node.m_DeviceType == LFPG_DeviceType.SOURCE)
             {
                 if (node.m_Overloaded)
@@ -2096,17 +2102,12 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         ref array<int> oldNodeTypes = new array<int>;
         int sni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_Nodes.Count() * 2);
-        for (sni = 0; sni < m_Nodes.Count(); sni = sni + 1)
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
+        for (sni = 0; sni < m_NodeList.Count(); sni = sni + 1)
         {
-            oldNodeIds.Insert(m_Nodes.GetKey(sni));
-            ref LFPG_ElecNode snapNode = m_Nodes.GetElement(sni);
-            int snapType = LFPG_DeviceType.CONSUMER;
-            if (snapNode)
-            {
-                snapType = snapNode.m_DeviceType;
-            }
-            oldNodeTypes.Insert(snapType);
+            ref LFPG_ElecNode snapNode = m_NodeList[sni];
+            oldNodeIds.Insert(snapNode.m_DeviceId);
+            oldNodeTypes.Insert(snapNode.m_DeviceType);
         }
 
         RebuildFromWires(mgr);
@@ -2206,13 +2207,13 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_Nodes.Count() * 2);
-        for (ni = 0; ni < m_Nodes.Count(); ni = ni + 1)
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
+        for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
-            ref LFPG_ElecNode node = m_Nodes.GetElement(ni);
+            ref LFPG_ElecNode node = m_NodeList[ni];
             if (node && node.m_ComponentId == componentId)
             {
-                MarkNodeDirty(m_Nodes.GetKey(ni), mask);
+                MarkNodeDirty(node.m_DeviceId, mask);
             }
         }
         #endif
@@ -2223,10 +2224,10 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         #ifdef SERVER
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_Nodes.Count() * 2);
-        for (ni = 0; ni < m_Nodes.Count(); ni = ni + 1)
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
+        for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
-            ref LFPG_ElecNode node = m_Nodes.GetElement(ni);
+            ref LFPG_ElecNode node = m_NodeList[ni];
             if (!node)
                 continue;
 
@@ -2236,7 +2237,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
                 // Sources manage their own powered state — they don't need input
                 // re-evaluation on startup. DIRTY_INTERNAL skips the incoming edge
                 // loop and directly computes output from m_Powered + m_MaxOutput.
-                MarkNodeDirty(m_Nodes.GetKey(ni), LFPG_DIRTY_INTERNAL);
+                MarkNodeDirty(node.m_DeviceId, LFPG_DIRTY_INTERNAL);
             }
             else if (node.m_DeviceType == LFPG_DeviceType.PASSTHROUGH && node.m_VirtualGeneration > LFPG_PROPAGATION_EPSILON)
             {
@@ -2245,7 +2246,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
                 // downstream consumers wake up. Uses DIRTY_INPUT (not INTERNAL)
                 // because PASSTHROUGH needs to evaluate incoming edges to combine
                 // inputSum + virtualGeneration.
-                MarkNodeDirty(m_Nodes.GetKey(ni), LFPG_DIRTY_INPUT);
+                MarkNodeDirty(node.m_DeviceId, LFPG_DIRTY_INPUT);
             }
         }
 
@@ -2253,6 +2254,32 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         LFPG_Util.Info(infoSrcDirty);
         #endif
     }
+
+#ifdef SERVER
+	// Call with the queue drained. A rebuild starts every node from zero and power spreads
+	// from the sources that are on, so what hangs from a source that is off is never
+	// visited: a device that was lit before the rebuild would stay lit. This queues those
+	// nodes once per rebuild. It starts from the end because DropNode fills a gap with
+	// the last node, which has been looked at already. The budget bounds what this call
+	// looks at, not only what it queues: a run of reached nodes must not turn one call
+	// into a walk over the whole graph.
+	protected void MarkUnreachedNodes(int nodeBudget)
+	{
+		int scanned = 0;
+		if (m_UnreachedCursor >= m_NodeList.Count())
+			m_UnreachedCursor = m_NodeList.Count() - 1;
+		for (scanned = 0; scanned < nodeBudget; scanned = scanned + 1)
+		{
+			if (m_UnreachedCursor < 0)
+				break;
+			LFPG_ElecNode node = m_NodeList[m_UnreachedCursor];
+			m_UnreachedCursor = m_UnreachedCursor - 1;
+			if (!node || node.m_LastEpoch > 0)
+				continue;
+			MarkNodeDirty(node.m_DeviceId, LFPG_DIRTY_INPUT);
+		}
+	}
+#endif
 
     // ===========================
     // Sprint 4.3: Budgeted propagation with load allocation
@@ -2310,6 +2337,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
             // v0.7.32 (Bloque C): Also validate during idle periods.
             // Queue is empty — all propagation is complete, safe to check.
+            MarkUnreachedNodes(nodeBudget);
             ValidateConsumerStates(edgeBudget);
             RetryUnresolvedGates();
 
@@ -3048,6 +3076,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
             // v0.7.32 (Bloque C): Validate consumers in steady-state.
             // Only runs when no pending propagation (queue fully drained).
+            MarkUnreachedNodes(nodeBudget);
             ValidateConsumerStates(edgeBudget);
             RetryUnresolvedGates();
             remaining = m_DirtyQueue.Count() - m_DirtyQueueHead;
@@ -3290,6 +3319,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         Managed lastLoadEntRaw;
         EntityAI lastLoadEnt;
         bool forceLoadWrite;
+        bool lastOverloaded;
 
         entObj = null;
         cachedNetLow = 0;
@@ -3304,6 +3334,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         telemMsg = "";
         lastLoadEnt = null;
         forceLoadWrite = false;
+        lastOverloaded = false;
 
         if (!node)
             return;
@@ -3401,7 +3432,10 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             {
                 LFPG_DeviceAPI.SetLoadRatio(entObj, node.m_LoadRatio);
 
-                if (loadDelta > LFPG_LOAD_TELEM_DELTA)
+                // Every source changes load after a rebuild. Below Debug, write only
+                // the ones that go into overload or come out of it.
+                m_LastSyncOverloaded.Find(nodeId, lastOverloaded);
+                if (loadDelta > LFPG_LOAD_TELEM_DELTA && (LFPG_LOG_LEVEL >= 2 || lastOverloaded != node.m_Overloaded))
                 {
                     // A source charging a battery runs at 100 % without being overloaded.
                     loadState = "NORMAL";
@@ -3650,7 +3684,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
     protected int ValidateConsumerStates(int edgeBudget)
     {
         #ifdef SERVER
-        int nodeTotal = m_Nodes.Count();
+        int nodeTotal = m_NodeList.Count();
         if (nodeTotal <= 0)
             return 0;
 
@@ -3681,14 +3715,14 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             if (m_ValidateNodeIdx >= nodeTotal)
                 m_ValidateNodeIdx = 0;
 
-            string nodeId = m_Nodes.GetKey(m_ValidateNodeIdx);
-            ref LFPG_ElecNode node = m_Nodes.GetElement(m_ValidateNodeIdx);
+            ref LFPG_ElecNode node = m_NodeList[m_ValidateNodeIdx];
 
             m_ValidateNodeIdx = m_ValidateNodeIdx + 1;
             checked = checked + 1;
 
             if (!node)
                 continue;
+            string nodeId = node.m_DeviceId;
 
             // Only validate non-source nodes (CONSUMER, CAMERA, PASSTHROUGH)
             // B5 fix: Previously excluded PASSTHROUGH — a zombie passthrough
@@ -3882,7 +3916,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         }
 
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", nodeTotal, checked * 2);
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", nodeTotal, 0);
 
         return fixed;
         #else
@@ -3899,13 +3933,13 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         #ifdef SERVER
         int ni;
         if (LFPG_PERF_PROBE)
-            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), m_Nodes.Count() * 2);
-        for (ni = 0; ni < m_Nodes.Count(); ni = ni + 1)
+            LFPG_PerfProbe.CountMapSweep("m_Nodes", m_Nodes.Count(), 0);
+        for (ni = 0; ni < m_NodeList.Count(); ni = ni + 1)
         {
-            string nid = m_Nodes.GetKey(ni);
-            ref LFPG_ElecNode node = m_Nodes.GetElement(ni);
+            ref LFPG_ElecNode node = m_NodeList[ni];
             if (!node)
                 continue;
+            string nid = node.m_DeviceId;
 
             EntityAI obj = LFPG_DeviceRegistry.Get().FindById(nid);
             if (!obj)

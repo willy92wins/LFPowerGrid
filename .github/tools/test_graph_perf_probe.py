@@ -185,6 +185,15 @@ class GraphPerfProbe(unittest.TestCase):
     def test_r05_indexed_sweeps_counted_in_graph(self):
         self.assertTrue(has_r05(_src(GRAPH)))
 
+    def test_r05_node_list_sweeps_report_no_map_index_calls(self):
+        # The node sweeps walk m_NodeList, an array: they no longer step a map by
+        # position, so they must not add to map_index and index_calls either.
+        graph = _src(GRAPH)
+        calls = re.findall(r'CountMapSweep\("m_Nodes"[^;]*\);', graph)
+        self.assertGreaterEqual(len(calls), 8)
+        for call in calls:
+            self.assertTrue(call.endswith(", 0);"), call)
+
     def test_probe_class_logs_clave_valor(self):
         text = _src(PROBE)
         self.assertIn("LFPG_PERF event=1 route=", text)
