@@ -39,8 +39,12 @@ class LFPG_DeviceBase : Inventory_Base
     // ---- Local derived state ----
     protected string m_DeviceId      = "";
     protected bool   m_LFPG_Deleting = false;
+    // Client: true while LFPG_RepaintAfterStreamIn runs, so visuals that remember
+    // what they painted last paint it again.
+    protected bool   m_LFPG_ForceRepaint = false;
     #ifndef SERVER
     protected int    m_PerfDiagSyncReceiveCount = 0;
+    protected int    m_LFPG_StreamInRepaintsLeft = -1;
     #endif
 
     // ---- Port system ----
@@ -291,6 +295,10 @@ class LFPG_DeviceBase : Inventory_Base
         }
 
         m_LFPG_Deleting = true;
+        #ifndef SERVER
+        if (g_Game && m_LFPG_StreamInRepaintsLeft > 0)
+            g_Game.GetCallQueue(CALL_CATEGORY_GUI).Remove(LFPG_RepaintAfterStreamIn);
+        #endif
         // LFPG_OnDeleted runs FIRST. Its overrides must reach the network manager
         // through GetExisting(): the creating factory here materialises the manager
         // mid-teardown and makes the GetExisting() in OnDeviceDeleted below pointless,
@@ -358,6 +366,30 @@ class LFPG_DeviceBase : Inventory_Base
         #endif
 
         LFPG_OnVarSync();
+
+        if (m_LFPG_StreamInRepaintsLeft < 0 && g_Game)
+        {
+            m_LFPG_StreamInRepaintsLeft = 2;
+            g_Game.GetCallQueue(CALL_CATEGORY_GUI).CallLater(LFPG_RepaintAfterStreamIn, LFPG_STREAM_IN_REPAINT_MS, false);
+        }
+    }
+
+    // The engine puts the config materials back right after the first sync of a
+    // device that enters the network bubble, which wipes the LEDs that sync painted.
+    // Without this they stay off until the device changes again. Two passes: the
+    // second one covers a client that is still loading during the first.
+    protected void LFPG_RepaintAfterStreamIn()
+    {
+        m_LFPG_StreamInRepaintsLeft = m_LFPG_StreamInRepaintsLeft - 1;
+        if (m_LFPG_Deleting)
+            return;
+
+        m_LFPG_ForceRepaint = true;
+        LFPG_OnVarSync();
+        m_LFPG_ForceRepaint = false;
+
+        if (m_LFPG_StreamInRepaintsLeft > 0 && g_Game)
+            g_Game.GetCallQueue(CALL_CATEGORY_GUI).CallLater(LFPG_RepaintAfterStreamIn, LFPG_STREAM_IN_REPAINT_LATE_MS, false);
     }
     #endif
 

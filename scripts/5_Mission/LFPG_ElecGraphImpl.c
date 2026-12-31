@@ -137,6 +137,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
     // with reset requeue counts. Prevents permanent orphaning when downstream
     // converges while the node is limit-skipped.
     protected ref array<string> m_DeferredRequeue;
+    protected int m_NextRequeueWarnMs;
     protected ref array<string> m_GateRetry;
 
     // --- v0.7.43 (Fix 3): NetworkID backup for entity re-resolution ---
@@ -1026,6 +1027,38 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         UntrackVanillaCharger(deviceId);
         m_NodeCount = m_Nodes.Count();
     }
+
+	// Every node left in the component was joined to the removed device through one
+	// of its former neighbours, so relabelling from each of them covers all of it.
+	protected void SplitComponentAfterRemoval(int oldComponentId, array<string> formerNeighbors)
+	{
+		m_ComponentSizes.Remove(oldComponentId);
+		int neighborIndex;
+		for (neighborIndex = 0; neighborIndex < formerNeighbors.Count(); neighborIndex = neighborIndex + 1)
+		{
+			string partStartId = formerNeighbors[neighborIndex];
+			ref LFPG_ElecNode partStartNode;
+			if (!m_Nodes.Find(partStartId, partStartNode) || !partStartNode)
+				continue;
+			if (partStartNode.m_ComponentId != oldComponentId)
+				continue;
+
+			int partSize = CountComponentLimited(partStartId, m_NodeCount + 1);
+			int partComponentId = m_NextComponentId;
+			m_NextComponentId = m_NextComponentId + 1;
+			if (LFPG_PERF_PROBE)
+				LFPG_PerfProbe.CountMapSweep("m_WdgVisited", m_WdgVisited.Count(), m_WdgVisited.Count());
+			int partVisitedIndex;
+			for (partVisitedIndex = 0; partVisitedIndex < m_WdgVisited.Count(); partVisitedIndex = partVisitedIndex + 1)
+			{
+				string partVisitedId = m_WdgVisited.GetKey(partVisitedIndex);
+				ref LFPG_ElecNode partVisitedNode;
+				if (m_Nodes.Find(partVisitedId, partVisitedNode) && partVisitedNode)
+					partVisitedNode.m_ComponentId = partComponentId;
+			}
+			m_ComponentSizes.Set(partComponentId, partSize);
+		}
+	}
 #endif
 
     override void OnDeviceRemoved(string deviceId)
@@ -1042,6 +1075,11 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         bool hadIncoming = m_Incoming.Find(deviceId, inEdges);
         if (!hadNode && !hadOutgoing && !hadIncoming)
             return;
+
+        bool componentsWereClean = !m_ComponentsDirty;
+        int oldComponentId = -1;
+        if (hadNode && removedNode)
+            oldComponentId = removedNode.m_ComponentId;
 
         ref array<string> affectedNeighbors = new array<string>;
 
@@ -1095,7 +1133,12 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             MarkNodeDirty(affectedNeighbors[ai], LFPG_DIRTY_TOPOLOGY);
         }
 
-        m_ComponentsDirty = true;
+        // Only the component that held this device can split. Marking every
+        // component dirty would recount all networks for one removed device.
+        if (componentsWereClean && oldComponentId >= 0)
+            SplitComponentAfterRemoval(oldComponentId, affectedNeighbors);
+        else
+            m_ComponentsDirty = true;
         #endif
     }
 
@@ -2318,8 +2361,14 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
             if (node.m_RequeueCount > LFPG_MAX_REQUEUE_PER_EPOCH)
             {
-                string wReqMsg = "[ElecGraph] Requeue limit reached for " + nodeId + " epoch=" + m_CurrentEpoch.ToString();
-                LFPG_Util.Warn(wReqMsg);
+                // The node is not lost: it waits for the next epoch. One line every 10 s is enough.
+                int requeueNowMs = g_Game.GetTime();
+                if (requeueNowMs >= m_NextRequeueWarnMs)
+                {
+                    m_NextRequeueWarnMs = requeueNowMs + 10000;
+                    string wReqMsg = "[ElecGraph] Requeue limit reached for " + nodeId + " epoch=" + m_CurrentEpoch.ToString();
+                    LFPG_Util.Warn(wReqMsg);
+                }
                 // v0.8.3: Preserve dirty state for next-epoch recovery.
                 // Previous behavior cleared m_Dirty+m_DirtyMask, permanently
                 // orphaning the node when all downstream converged and stopped
@@ -3003,7 +3052,7 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             RetryUnresolvedGates();
             remaining = m_DirtyQueue.Count() - m_DirtyQueueHead;
         }
-        else if (m_DirtyQueueHead >= LFPG_DIRTY_QUEUE_COMPACT_THRESHOLD)
+        else if (m_DirtyQueueHead >= LFPG_DIRTY_QUEUE_COMPACT_THRESHOLD && m_DirtyQueueHead >= remaining)
         {
 			// Move the pending suffix forward once; retain this array and FIFO order.
 			int ci;
@@ -3354,8 +3403,9 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
 
                 if (loadDelta > LFPG_LOAD_TELEM_DELTA)
                 {
+                    // A source charging a battery runs at 100 % without being overloaded.
                     loadState = "NORMAL";
-                    if (node.m_LoadRatio >= LFPG_LOAD_CRITICAL_THRESHOLD)
+                    if (node.m_Overloaded)
                     {
                         loadState = "OVERLOADED";
                     }
@@ -4796,12 +4846,29 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
             m_PoweredIncomingMemo.Clear();
 
         ref array<ref LFPG_ElecEdge> outEdges;
+        bool noOutputs = false;
         if (!m_Outgoing.Find(nodeId, outEdges) || !outEdges)
+            noOutputs = true;
+        if (!noOutputs && outEdges.Count() <= 0)
+            noOutputs = true;
+        if (noOutputs)
+        {
+            // A powered source with no cables used to keep the old overload.
+            // The caller only clears it when output is ~0 or the gate is shut.
+            m_LastAllocSoftDemand = 0.0;
+            ref LFPG_ElecNode emptyNode;
+            if (m_Nodes.Find(nodeId, emptyNode) && emptyNode)
+            {
+                if (emptyNode.m_DeviceType == LFPG_DeviceType.SOURCE || emptyNode.m_DeviceType == LFPG_DeviceType.PASSTHROUGH)
+                {
+                    emptyNode.m_Overloaded = false;
+                    emptyNode.m_LoadRatio = 0.0;
+                }
+            }
             return 0.0;
+        }
 
         int edgeCount = outEdges.Count();
-        if (edgeCount <= 0)
-            return 0.0;
 
         // Pass 1: Collect demands and compute total.
         // Store per-edge demand in edge.m_Demand for pass 2.

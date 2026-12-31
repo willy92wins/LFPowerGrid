@@ -48,6 +48,7 @@ class LFPG_DeviceInspector
     static const int COL_OLIVE_GREEN  = 0xFF88AA44;
     static const int COL_RED_ORANGE   = 0xFFDC5032;
     static const int INSPECT_RPC_MAX_ATTEMPTS = 3;
+    static const float INSPECT_AFTER_WIRING_MS = 700.0; // server action cooldown (LFPG_RPC_COOLDOWN_S) plus margin
 	static const float INSPECT_SERVER_REFRESH_MS = 2000.0;
     static const float INSPECT_TEXT_PAD_R = 10.0;
     static const float INSPECT_PANEL_PAD_B = 8.0;
@@ -1688,6 +1689,13 @@ class LFPG_DeviceInspector
         float nowMs = g_Game.GetTime();
         float elapsed = nowMs - m_LastRPCSendMs;
         if (elapsed < LFPG_INSPECT_RPC_COOLDOWN_MS)
+            return;
+        // The server refuses both of these and writes a warning each time: a device out of
+        // reach, and a request too close to the cable that was just placed.
+        if (targetEntity && LFPG_WorldUtil.DistSq(player.GetPosition(), targetEntity.GetPosition()) > LFPG_INTERACT_DIST_M * LFPG_INTERACT_DIST_M)
+            return;
+        LFPG_WiringClient wiring = LFPG_WiringClient.Get();
+        if (wiring && wiring.GetLastFinishMs() > 0.0 && nowMs - wiring.GetLastFinishMs() < INSPECT_AFTER_WIRING_MS)
             return;
         m_LastRPCSendMs = nowMs;
         int netLow = 0;

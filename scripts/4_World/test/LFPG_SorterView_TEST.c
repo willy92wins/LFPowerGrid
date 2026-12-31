@@ -1336,7 +1336,7 @@ class LFPG_SorterView_TEST extends LFPG_FloatingViewBase
     }
 
     // v3.2: Server sort result → delegate to Controller
-    static void OnSortAck(bool success, int movedCount)
+    static void OnSortAck(bool success, int movedCount, int requestId)
     {
         if (!s_Instance)
             return;
@@ -1345,7 +1345,7 @@ class LFPG_SorterView_TEST extends LFPG_FloatingViewBase
         LFPG_SorterController_TEST ctrl = LFPG_SorterController_TEST.Cast(s_Instance.GetController());
         if (ctrl)
         {
-            ctrl.HandleSortAck(success, movedCount);
+            ctrl.HandleSortAck(success, movedCount, requestId);
         }
     }
 

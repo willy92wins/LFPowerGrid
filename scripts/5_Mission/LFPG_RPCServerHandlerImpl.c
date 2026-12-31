@@ -78,13 +78,13 @@ class LFPG_RPCServerHandlerImpl
                 HandleCameraListReplayOnly(sender, ctx);
                 return;
             }
-            string nullMsg = "[LFPG_RPC] Dispatch: sender.GetPlayer() null, dropping subId=" + subId.ToString() + " sender=" + sender.GetId();
+            string nullMsg = "[LFPG_RPC] Dispatch: sender.GetPlayer() null, dropping subId=" + subId.ToString() + " sender=" + LFPG_Util.LogUid(sender.GetId());
             LFPG_Util.RateLimitedWarn(sender, "rpc_null_player", nullMsg);
             return;
         }
         if (player != realPlayer)
         {
-            string mismatchMsg = "[LFPG_RPC] target mismatch from " + sender.GetId() + " subId=" + subId.ToString() + " â€” rebinding to realPlayer";
+            string mismatchMsg = "[LFPG_RPC] target mismatch from " + LFPG_Util.LogUid(sender.GetId()) + " subId=" + subId.ToString() + " â€” rebinding to realPlayer";
             LFPG_Util.RateLimitedWarn(sender, "rpc_target_mismatch", mismatchMsg);
             player = realPlayer;
         }
@@ -208,7 +208,7 @@ class LFPG_RPCServerHandlerImpl
 
         if (!LFPG_NetworkManager.Get().AllowPlayerAction(sender))
         {
-            LFPG_Util.Warn("[FinishWiring-Server] denied (rate limited)");
+            LFPG_Util.RateLimitedWarn(sender, "finish_wiring_rate", "[FinishWiring-Server] denied (rate limited)");
             PlayerBase.LFPG_SendClientMsg(player, "Too fast! Wait a moment.");
             return;
         }
@@ -287,7 +287,8 @@ class LFPG_RPCServerHandlerImpl
 		{
 			nearestDistSq = distToDstSq;
 		}
-		if (nearestDistSq > 16.0)
+		// Same reach as the client action and the rest of the requests.
+		if (nearestDistSq > LFPG_INTERACT_DIST_M * LFPG_INTERACT_DIST_M)
         {
 			LFPG_Util.RateLimitedWarn(sender, "finish_distance", "[FinishWiring-Server] denied (too far from both endpoints)");
             PlayerBase.LFPG_SendClientMsg(player, "Too far from device.");
@@ -777,6 +778,18 @@ class LFPG_RPCServerHandlerImpl
 		return true;
 	}
 
+	// True when one of these wires already ends in the requested port.
+	protected static bool FinishWiringEndsInPort(array<ref LFPG_WireData> wires, string dstId, string dstPort)
+	{
+		for (int wireIndex = 0; wireIndex < wires.Count(); wireIndex = wireIndex + 1)
+		{
+			LFPG_WireData wire = wires[wireIndex];
+			if (wire && wire.m_TargetDeviceId == dstId && IncomingPortIndexKey(wire.m_TargetPort) == dstPort)
+				return true;
+		}
+		return false;
+	}
+
 	protected static bool FinishWiringCollect(LFPG_FinishWiringState finish, EntityAI srcObj, string srcId, string srcPort, string dstId, string dstPort, string creatorId, bool allowOthers)
 	{
 		if (creatorId == "")
@@ -791,11 +804,29 @@ class LFPG_RPCServerHandlerImpl
 		for (int deviceIndex = 0; deviceIndex < devices.Count(); deviceIndex = deviceIndex + 1)
 		{
 			EntityAI device = devices[deviceIndex];
-			if (!device || !LFPG_DeviceAPI.HasWireStore(device))
+			if (!device)
 				continue;
-			string deviceId = LFPG_DeviceAPI.GetDeviceId(device);
-			if (deviceId == "")
+			string deviceId = "";
+			array<ref LFPG_WireData> deviceWires = null;
+			LFPG_WireOwnerBase wireOwner = LFPG_WireOwnerBase.Cast(device);
+			if (wireOwner)
+			{
+				deviceId = wireOwner.LFPG_GetDeviceId();
+				deviceWires = wireOwner.LFPG_GetWires();
+			}
+			else
+			{
+				if (!LFPG_DeviceAPI.HasWireStore(device))
+					continue;
+				deviceId = LFPG_DeviceAPI.GetDeviceId(device);
+				deviceWires = LFPG_DeviceAPI.GetDeviceWires(device);
+			}
+			if (deviceId == "" || !deviceWires)
 				return false;
+			// This runs for every wire owner on the server each time a cable is placed.
+			// Owners that take no part in it are left out before any state is created.
+			if (deviceId != srcId && !FinishWiringEndsInPort(deviceWires, dstId, dstPort))
+				continue;
 			if (!FinishWiringCollectOwner(finish, device, deviceId, true, srcId, srcPort, dstId, dstPort, creatorId, allowOthers))
 				return false;
 		}
@@ -809,6 +840,10 @@ class LFPG_RPCServerHandlerImpl
 				vanillaObj = LFPG_DeviceAPI.ResolveVanillaDevice(vanillaId);
 			if (vanillaObj && LFPG_DeviceAPI.HasWireStore(vanillaObj))
 				return false;
+			// Left out like the owners above, and only after the safety check.
+			array<ref LFPG_WireData> vanillaWires = manager.GetVanillaWires(vanillaId);
+			if (vanillaId != srcId && (!vanillaWires || !FinishWiringEndsInPort(vanillaWires, dstId, dstPort)))
+				continue;
 			if (!FinishWiringCollectOwner(finish, vanillaObj, vanillaId, false, srcId, srcPort, dstId, dstPort, creatorId, allowOthers))
 				return false;
 		}
@@ -1151,8 +1186,10 @@ class LFPG_RPCServerHandlerImpl
 
         if (changed)
         {
-            // PostBulkRebuildAndPropagate: Rebuild â†’ PopulateStates â†’ MarkSourcesDirty
+            // The cut edges are already out of the graph: this propagates the change and
+            // only rebuilds the graph when m_GraphFullRebuildRequired is set.
             LFPG_NetworkManager.Get().PostBulkRebuildAndPropagate();
+            // Saved before the player is told: a crash must not bring a cut wire back.
             LFPG_NetworkManager.Get().FlushVanillaIfDirty();
             PlayerBase.LFPG_SendClientMsg(player, "Wires cut.");
         }
@@ -2122,11 +2159,10 @@ class LFPG_RPCServerHandlerImpl
 
         if (changed)
         {
-            // PostBulkRebuildAndPropagate: Rebuild â†’ PopulateStates â†’ MarkSourcesDirty.
-            // For IN port cuts, this also replaces RequestGlobalSelfHeal since it
-            // achieves the same result (full rebuild + re-propagation from all sources).
+            // The cut edges are already out of the graph: this propagates the change and
+            // only rebuilds the graph when m_GraphFullRebuildRequired is set. No self-heal.
             LFPG_NetworkManager.Get().PostBulkRebuildAndPropagate();
-
+            // Saved before the player is told: a crash must not bring a cut wire back.
             LFPG_NetworkManager.Get().FlushVanillaIfDirty();
 
             PlayerBase.LFPG_SendClientMsg(player, "Wire cut on " + portName + ".");
@@ -2253,7 +2289,7 @@ class LFPG_RPCServerHandlerImpl
         if (!LFPG_NetworkManager.Get().AllowPlayerAction(sender))
             return;
 
-        LFPG_Util.Info("FullSync requested by pid=" + sender.GetId());
+        LFPG_Util.Info("FullSync requested by pid=" + LFPG_Util.LogUid(sender.GetId()));
         
         LFPG_NetworkManager.Get().SendFullSyncTo(player);
 
@@ -2380,7 +2416,7 @@ class LFPG_RPCServerHandlerImpl
     {
         if (!sender)
             return;
-        if (!LFPG_NetworkManager.Get().AllowPlayerAction(sender))
+        if (!LFPG_NetworkManager.Get().AllowDeviceSync(sender))
             return;
 
         int netLow = 0;
@@ -2449,7 +2485,7 @@ class LFPG_RPCServerHandlerImpl
     {
         if (!sender)
             return;
-        if (!LFPG_NetworkManager.Get().AllowPlayerAction(sender))
+        if (!LFPG_NetworkManager.Get().AllowDeviceSync(sender))
             return;
 
         int requestCount = 0;
@@ -2587,19 +2623,19 @@ class LFPG_RPCServerHandlerImpl
         int netLow = 0;
         if (!ctx.Read(netLow))
         {
-            LFPG_Util.Warn("[SERVER] InspectDevice: read netLow FAIL pid=" + sender.GetId());
+            LFPG_Util.Warn("[SERVER] InspectDevice: read netLow FAIL pid=" + LFPG_Util.LogUid(sender.GetId()));
             return;
         }
         int netHigh = 0;
         if (!ctx.Read(netHigh))
         {
-            LFPG_Util.Warn("[SERVER] InspectDevice: read netHigh FAIL pid=" + sender.GetId());
+            LFPG_Util.Warn("[SERVER] InspectDevice: read netHigh FAIL pid=" + LFPG_Util.LogUid(sender.GetId()));
             return;
         }
         string clientDeviceId = "";
         if (!ctx.Read(clientDeviceId))
         {
-            LFPG_Util.Warn("[SERVER] InspectDevice: read clientDeviceId FAIL pid=" + sender.GetId());
+            LFPG_Util.Warn("[SERVER] InspectDevice: read clientDeviceId FAIL pid=" + LFPG_Util.LogUid(sender.GetId()));
             return;
         }
 
@@ -2981,24 +3017,35 @@ class LFPG_RPCServerHandlerImpl
 	static void HandleSorterRequestSort(PlayerBase player, PlayerIdentity sender, ParamsReadContext ctx, int responseSubId)
 	{
 		if (!sender || !player || !g_Game) return;
-		int sortMoved = TrySorterRequestSort(player, sender, ctx);
+		int netLow = 0;
+		int netHigh = 0;
+		int requestId = 0;
+		if (!ctx.Read(netLow)) return;
+		if (!ctx.Read(netHigh)) return;
+		if (!ctx.Read(requestId)) return;
+		int sortMoved = TrySorterRequestSort(player, sender, netLow, netHigh, responseSubId, requestId);
+		// Accepted: the manager answers when the last item is done.
+		if (sortMoved == LFPG_SORTER_SORT_QUEUED) return;
 		// S09: zero transfers can still mean a successful cargo repack.
-		bool sortOk = (sortMoved >= 0);
+		SendSorterSortAck(player, sender, responseSubId, requestId, sortMoved >= 0, sortMoved);
+	}
+
+	// requestId goes back as it came: the panel ignores the answer to any other request.
+	// Not ok with items moved: the sort was cut short and those stay where they went.
+	static void SendSorterSortAck(PlayerBase player, PlayerIdentity sender, int responseSubId, int requestId, bool sortOk, int sortMoved)
+	{
 		ScriptRPC sortAckRpc = new ScriptRPC();
 		sortAckRpc.Write(responseSubId);
 		sortAckRpc.Write(sortOk);
 		sortAckRpc.Write(sortMoved);
+		sortAckRpc.Write(requestId);
 		sortAckRpc.Send(player, LFPG_RPC_CHANNEL, true, sender);
 	}
 
-	protected static int TrySorterRequestSort(PlayerBase player, PlayerIdentity sender, ParamsReadContext ctx)
+	protected static int TrySorterRequestSort(PlayerBase player, PlayerIdentity sender, int netLow, int netHigh, int responseSubId, int requestId)
 	{
 		if (!LFPG_NetworkManager.Get().AllowPlayerAction(sender)) return -1;
 
-		int netLow = 0;
-		int netHigh = 0;
-		if (!ctx.Read(netLow)) return -1;
-		if (!ctx.Read(netHigh)) return -1;
 		EntityAI devEnt = EntityAI.Cast(g_Game.GetObjectByNetworkId(netLow, netHigh));
 		LFPG_Sorter sorter = LFPG_Sorter.Cast(devEnt);
 		if (!sorter)
@@ -3013,7 +3060,7 @@ class LFPG_RPCServerHandlerImpl
 			return -1;
 		}
 		// Manager owns power/container checks and returns negative on failure.
-		return LFPG_NetworkManager.Get().HandleSorterRequestSort(sorter, sender.GetId());
+		return LFPG_NetworkManager.Get().HandleSorterRequestSort(sorter, player, responseSubId, requestId);
 	}
 
     static void HandleSorterResync(PlayerBase player, PlayerIdentity sender, ParamsReadContext ctx, int responseSubId)
@@ -3154,7 +3201,7 @@ class LFPG_RPCServerHandlerImpl
         if (sorter)
         {
             float dist = vector.Distance(player.GetPosition(), devEnt.GetPosition());
-            if (dist <= LFPG_INTERACT_DIST_M)
+            if (dist <= LFPG_INTERACT_DIST_M && sorter.LFPG_IsPowered() && !sorter.IsRuined())
             {
                 canProceed = true;
             }
@@ -3184,7 +3231,7 @@ class LFPG_RPCServerHandlerImpl
             }
 
             // Resolve linked container
-            EntityAI container = sorter.LFPG_GetLinkedContainer();
+            EntityAI container = LFPG_SorterLogic.ResolveLinkedContainer(sorter);
 
 			if (container && hasRules && LFPG_SorterLogic.CanTakeFromContainer(container, null))
             {

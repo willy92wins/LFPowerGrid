@@ -47,6 +47,19 @@ class LFPG_SorterResumeState
 		return true;
 	}
 };
+// One click on the sort button, worked through a few items per scheduler tick.
+class LFPG_SorterSortJob
+{
+	LFPG_Sorter m_Sorter;
+	EntityAI m_Container;
+	PlayerBase m_Player;
+	int m_ResponseSubId;
+	int m_RequestId;
+	ref array<EntityAI> m_Items = new array<EntityAI>;
+	ref array<EntityAI> m_Affected = new array<EntityAI>;
+	int m_Next;
+	int m_Moved;
+};
 class LFPG_NetworkManagerImpl : LFPG_NetworkManager
 {
     static LFPG_ControlSessionRegistry Sessions()
@@ -132,6 +145,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected ref InventoryLocation m_SorterMoveDestinationLocation;
 	protected ref array<ref LFPG_SorterResumeState> m_SorterResumes;
 	protected ref array<EntityAI> m_SorterOutputContainers;
+	protected ref array<ref LFPG_SorterSortJob> m_SorterSortJobs;
     protected ref array<EntityAI> m_RegisteredSensors;
     protected ref array<EntityAI> m_RegisteredPads;
     protected ref array<EntityAI> m_RegisteredLasers;
@@ -157,7 +171,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected int m_PlayerDetectCounter;
     protected static const float LFPG_PLAYER_CELL_SIZE_M = 10.0;
 	protected bool m_PlayerCellsBuiltThisTurn = false;
-	protected ref map<string, int> m_PlayerCellIndex;
+	protected ref map<int, int> m_PlayerCellIndex;
     protected ref array<Man> m_PlayerCellPlayers;
     protected ref array<int> m_PlayerCellMembership;
     protected ref array<int> m_PlayerCellX;
@@ -170,7 +184,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected ref array<int> m_PlayerQueryCells;
     protected int m_LaserDetectCursor;
     protected int m_PadDetectCursor;
-    protected int m_SensorDetectCursor;
     protected int m_LaserRaycastCursor;
     protected int m_SimpleTickCounter;
     protected int m_FridgePhaseCursor;
@@ -276,6 +289,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_TickDirtySources = new array<EntityAI>;
 		m_SorterResumes = new array<ref LFPG_SorterResumeState>;
 		m_SorterOutputContainers = new array<EntityAI>;
+		m_SorterSortJobs = new array<ref LFPG_SorterSortJob>;
         m_RegisteredSensors = new array<EntityAI>;
         m_RegisteredPads = new array<EntityAI>;
         m_RegisteredLasers = new array<EntityAI>;
@@ -329,7 +343,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_SorterMoveDestinationLocation = new InventoryLocation;
 		m_BatteryRebuildGeneration = new map<string, float>;
 		m_BatteryRebuildDemand = new map<string, float>;
-		m_PlayerCellIndex = new map<string, int>;
+		m_PlayerCellIndex = new map<int, int>;
         m_PlayerCellPlayers = new array<Man>;
         m_PlayerCellMembership = new array<int>;
         m_PlayerCellX = new array<int>;
@@ -381,7 +395,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             if (m_BTCPriceFetcher)
             {
                 m_BTCPriceFetcher.Init();
-                m_SchedBtcIntervalMs = LFPG_BTC_PRICE_CHECK_MS;
+                m_SchedBtcIntervalMs = LFPG_BTCConfig.GetRefreshMs();
                 string btcInitMsg = "[NM] BTC Price fetcher initialized, tick every ";
                 btcInitMsg = btcInitMsg + m_SchedBtcIntervalMs.ToString();
                 btcInitMsg = btcInitMsg + "ms";
@@ -408,16 +422,19 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         if (m_ServerScheduler)
             return;
         m_ControlSessions = new LFPG_ControlSessionRegistry();
-        m_SchedPurgeMs = 0;
-        m_SchedFlushMs = 0;
+        // All starting at 0 put sorters, disk flush, movement, solar and pumps on the same
+        // tick every 5, 15 and 60 s. A negative start only delays the first run and leaves
+        // each job on its own tick from then on.
+        m_SchedPurgeMs = -900;
+        m_SchedFlushMs = -400;
         m_SchedPropagationMs = 0;
-        m_SchedMovementMs = 0;
-        m_SchedSolarMs = 0;
-        m_SchedPumpMs = 0;
-        m_SchedSorterMs = 0;
+        m_SchedMovementMs = -100;
+        m_SchedSolarMs = -700;
+        m_SchedPumpMs = -800;
+        m_SchedSorterMs = -200;
         m_SchedPlayerDetectionMs = 0;
         m_SchedSimpleMs = 0;
-        m_SchedBtcMs = 0;
+        m_SchedBtcMs = -300;
         m_ServerScheduler = new Timer(CALL_CATEGORY_SYSTEM);
         float tickSeconds = LFPG_SERVER_SCHEDULER_TICK_MS / 1000.0;
         m_ServerScheduler.Run(tickSeconds, this, "LFPG_ServerSchedulerTick", NULL, true);
@@ -484,6 +501,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             m_SchedSorterMs = 0;
             LFPG_TickSorters();
         }
+        LFPG_TickSorterSort();
         m_SchedPlayerDetectionMs += LFPG_SERVER_SCHEDULER_TICK_MS;
         if (m_SchedPlayerDetectionMs >= 300)
         {
@@ -548,14 +566,26 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             opsInWindow = 0;
         }
         m_RateOpsInWindow[pid] = opsInWindow + 1;
-        ref LFPG_RateLimiter rl;
+        return LFPG_GetRateLimiter(pid).Allow(now, st.RpcCooldownSeconds);
+    }
+    // Cable data the client asks for by itself while a base streams in. It has its own limiter
+    // so that it does not use up the one for what the player does.
+    override bool AllowDeviceSync(PlayerIdentity ident)
+    {
+        if (!ident) return false;
+        float now = g_Game.GetTime() * 0.001;
+        return LFPG_GetRateLimiter(ident.GetId() + "|sync").AllowBurst(now, LFPG_DEVICE_SYNC_RATE_S, LFPG_DEVICE_SYNC_BURST_S);
+    }
+    protected LFPG_RateLimiter LFPG_GetRateLimiter(string key)
+    {
+        LFPG_RateLimiter rl;
         Managed rateLimiterRaw;
-        if (!m_RateByPlayer.Find(pid, rateLimiterRaw) || !Class.CastTo(rl, rateLimiterRaw) || !rl)
+        if (!m_RateByPlayer.Find(key, rateLimiterRaw) || !Class.CastTo(rl, rateLimiterRaw) || !rl)
         {
             rl = new LFPG_RateLimiter();
-            m_RateByPlayer[pid] = rl;
+            m_RateByPlayer[key] = rl;
         }
-        return rl.Allow(now, st.RpcCooldownSeconds);
+        return rl;
     }
     protected void PurgeStaleRateLimiters()
     {
@@ -807,8 +837,15 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
 			LFPG_ElecNode newNode = m_Graph.GetNode(batteryId);
 			if (!newNode)
 				continue;
-			newNode.m_VirtualGeneration = m_BatteryRebuildGeneration.GetElement(stateIndex);
-			newNode.m_SoftDemand = m_BatteryRebuildDemand.Get(batteryId);
+			float restoreGen = m_BatteryRebuildGeneration.GetElement(stateIndex);
+			float restoreDemand = m_BatteryRebuildDemand.Get(batteryId);
+			if (LFPG_BatteryStorageIsEmpty(batteryId))
+			{
+				restoreGen = 0.0;
+				restoreDemand = 0.0;
+			}
+			newNode.m_VirtualGeneration = restoreGen;
+			newNode.m_SoftDemand = restoreDemand;
 			m_Graph.MarkNodeDirty(batteryId, LFPG_DIRTY_INPUT);
 		}
 		m_BatteryRebuildGeneration.Clear();
@@ -823,10 +860,21 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_CutGraphRebuildQueued = false;
         if (cutGraphRebuild)
         {
+            // Every cut of the last frame goes to disk in a single write: left for the
+            // periodic flush, a crash would bring those wires back.
+            FlushVanillaIfDirty();
             int pendingPowerIndex;
             for (pendingPowerIndex = 0; pendingPowerIndex < m_CutPendingPowerOff.Count(); pendingPowerIndex = pendingPowerIndex + 1)
             {
                 string pendingPowerId = m_CutPendingPowerOff.GetKey(pendingPowerIndex);
+                // A neighbour that still has wires keeps its node, and propagation
+                // writes its real state: forcing it off would blink a device that
+                // has another feed. Marked again in case a tick already ran since the cut.
+                if (m_Graph && !m_GraphFullRebuildRequired && m_Graph.GetNode(pendingPowerId))
+                {
+                    m_Graph.MarkNodeDirty(pendingPowerId, LFPG_DIRTY_TOPOLOGY);
+                    continue;
+                }
                 EntityAI pendingPowerDevice = LFPG_DeviceRegistry.Get().FindById(pendingPowerId);
                 if (!pendingPowerDevice)
                     pendingPowerDevice = LFPG_DeviceAPI.ResolveVanillaDevice(pendingPowerId);
@@ -851,7 +899,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             }
             return;
         }
-        if (cutGraphRebuild || m_GraphFullRebuildRequired)
+        // OnDeviceRemoved already took the cut device out of the graph and marked its
+        // neighbours, so a cut only rebuilds everything when its data was not trusted.
+        if (m_GraphFullRebuildRequired)
         {
 			CaptureBatteryGraphState();
             m_Graph.PostBulkRebuild(this);
@@ -1207,6 +1257,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     {
         #ifdef SERVER
         int removed = 0;
+        bool vanillaStoreChanged = false;
         bool filterByCreator = !allowOthers;
         if (filterByCreator && creatorId == "")
             return 0;
@@ -1328,6 +1379,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 }
                 if (vChanged)
                 {
+                    vanillaStoreChanged = true;
                     EntityAI vObj = LFPG_DeviceRegistry.Get().FindById(ownerId);
                     if (vObj)
                     {
@@ -1344,7 +1396,8 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 m_ReverseIdx.Remove(rKey);
                 m_ReverseOwners.Remove(rKey);
             }
-            MarkVanillaDirty();
+            if (vanillaStoreChanged)
+                MarkVanillaDirty();
             if (!m_CutAllGraphBatchActive)
                 FlushBroadcasts();
         }
@@ -2154,6 +2207,11 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_FullSyncOwnerCursor = 0;
         m_FullSyncVanillaCursor = 0;
         m_FullSyncPlayerPos = m_FullSyncPlayer.GetPosition();
+        // A request can be dropped or wait in line, so the client is told when one really starts.
+        ScriptRPC startRpc = new ScriptRPC();
+        startRpc.Write((int)LFPG_RPC_SubId.FULL_SYNC_STARTED);
+        startRpc.Write(m_FullSyncPlayerPos);
+        startRpc.Send(m_FullSyncPlayer, LFPG_RPC_CHANNEL, true, m_FullSyncPlayer.GetIdentity());
         float maxDist = LFPG_CULL_DISTANCE_M + 20.0;
         m_FullSyncMaxDistSq = maxDist * maxDist;
         #ifndef SERVER
@@ -2167,11 +2225,12 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         #endif
     }
-    protected void LFPG_SendFullSyncOwner(EntityAI owner)
+    // Returns true only when an RPC went out, so the caller can budget real sends.
+    protected bool LFPG_SendFullSyncOwner(EntityAI owner)
     {
-        if (!owner) return;
-        if (!LFPG_DeviceAPI.HasWireStore(owner)) return;
-        if (LFPG_WorldUtil.DistSq(m_FullSyncPlayerPos, owner.GetPosition()) > m_FullSyncMaxDistSq) return;
+        if (!owner) return false;
+        if (!LFPG_DeviceAPI.HasWireStore(owner)) return false;
+        if (LFPG_WorldUtil.DistSq(m_FullSyncPlayerPos, owner.GetPosition()) > m_FullSyncMaxDistSq) return false;
         string devId = LFPG_DeviceAPI.GetDeviceId(owner);
         string json = LFPG_DeviceAPI.GetWiresJSON(owner);
         LFPG_WireOwnerBase wireOwner = LFPG_WireOwnerBase.Cast(owner);
@@ -2206,11 +2265,12 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         rpc.Write(generation);
         bool guaranteed = true;
 		if (!m_FullSyncPlayer)
-			return;
+			return false;
 		PlayerIdentity recipient = m_FullSyncPlayer.GetIdentity();
 		if (!recipient)
-			return;
+			return false;
 		rpc.Send(m_FullSyncPlayer, LFPG_RPC_CHANNEL, guaranteed, recipient);
+		return true;
     }
     protected void LFPG_ProcessFullSyncSpread()
     {
@@ -2227,15 +2287,19 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             LFPG_StartNextFullSync();
             return;
         }
+        // Sending has its own budget. Sharing it with the devices that are out of range
+        // made one player wait 50 s on a map with 2000 devices, and the next one behind.
         int examined = 0;
-        while (examined < LFPG_FULLSYNC_SENDS_PER_TICK && m_FullSyncOwnerCursor < m_FullSyncOwners.Count())
+        int sent = 0;
+        while (sent < LFPG_FULLSYNC_SENDS_PER_TICK && examined < LFPG_FULLSYNC_EXAMINES_PER_TICK && m_FullSyncOwnerCursor < m_FullSyncOwners.Count())
         {
             EntityAI owner = m_FullSyncOwners[m_FullSyncOwnerCursor];
             m_FullSyncOwnerCursor = m_FullSyncOwnerCursor + 1;
             examined = examined + 1;
-            LFPG_SendFullSyncOwner(owner);
+            if (LFPG_SendFullSyncOwner(owner))
+                sent = sent + 1;
         }
-        while (examined < LFPG_FULLSYNC_SENDS_PER_TICK && m_FullSyncOwnerCursor >= m_FullSyncOwners.Count() && m_FullSyncVanillaCursor < m_FullSyncVanillaIds.Count())
+        while (sent < LFPG_FULLSYNC_SENDS_PER_TICK && examined < LFPG_FULLSYNC_EXAMINES_PER_TICK && m_FullSyncOwnerCursor >= m_FullSyncOwners.Count() && m_FullSyncVanillaCursor < m_FullSyncVanillaIds.Count())
         {
             string vanillaId = m_FullSyncVanillaIds[m_FullSyncVanillaCursor];
             m_FullSyncVanillaCursor = m_FullSyncVanillaCursor + 1;
@@ -2244,6 +2308,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             if (!vanillaObj) continue;
             if (LFPG_WorldUtil.DistSq(m_FullSyncPlayerPos, vanillaObj.GetPosition()) > m_FullSyncMaxDistSq) continue;
             SendVanillaWiresTo(m_FullSyncPlayer, vanillaId, vanillaObj);
+            sent = sent + 1;
         }
         if (m_FullSyncOwnerCursor >= m_FullSyncOwners.Count() && m_FullSyncVanillaCursor >= m_FullSyncVanillaIds.Count())
             LFPG_StartNextFullSync();
@@ -2452,6 +2517,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             return;
         }
         m_Graph.RefreshSourceState(sourceDeviceId);
+        LFPG_ZeroEmptyBatteryContribution(sourceDeviceId);
         m_Graph.MarkNodeDirty(sourceDeviceId, LFPG_DIRTY_INTERNAL);
         if (LFPG_LOG_LEVEL >= 2)
         {
@@ -2460,6 +2526,74 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         #endif
     }
+
+    // RefreshSourceState returns immediately for a PASSTHROUGH, so pulling
+    // the battery does not clear the discharge the last tick published.
+    protected bool LFPG_BatteryStorageIsEmpty(string deviceId, EntityAI known = null)
+    {
+        #ifdef SERVER
+        // A missed lookup is not an empty battery. FindById returns null for
+        // an unknown id, an ambiguous id, and a stale ref. Only a confirmed
+        // battery or adapter with no capacity counts as empty.
+        EntityAI ent = known;
+        if (!ent)
+        {
+            if (deviceId == "")
+                return false;
+            LFPG_DeviceRegistry reg = LFPG_DeviceRegistry.Get();
+            if (!reg)
+                return false;
+            ent = reg.FindById(deviceId);
+            if (!ent)
+                return false;
+        }
+        float maxStored = -1.0;
+        LFPG_BatteryBase batBase = LFPG_BatteryBase.Cast(ent);
+        if (batBase)
+        {
+            maxStored = batBase.LFPG_GetMaxStoredEnergy();
+        }
+        else
+        {
+            LFPG_BatteryAdapter batAdapt = LFPG_BatteryAdapter.Cast(ent);
+            if (batAdapt)
+                maxStored = batAdapt.LFPG_GetMaxStoredEnergy();
+        }
+        if (maxStored < 0.0)
+            return false;
+        if (maxStored < LFPG_PROPAGATION_EPSILON)
+            return true;
+        return false;
+        #endif
+        return false;
+    }
+
+    protected bool LFPG_ZeroEmptyBatteryContribution(string deviceId, EntityAI known = null)
+    {
+        #ifdef SERVER
+        if (!m_Graph)
+            return false;
+        LFPG_ElecNode node = m_Graph.GetNode(deviceId);
+        if (!node)
+            return false;
+        // The tick can publish a positive rate at or under epsilon:
+        // free space or stored energy divided by the interval.
+        bool hasContrib = false;
+        if (node.m_VirtualGeneration > 0.0)
+            hasContrib = true;
+        if (node.m_SoftDemand > 0.0)
+            hasContrib = true;
+        if (!hasContrib)
+            return false;
+        if (!LFPG_BatteryStorageIsEmpty(deviceId, known))
+            return false;
+        node.m_VirtualGeneration = 0.0;
+        node.m_SoftDemand = 0.0;
+        return true;
+        #endif
+        return false;
+    }
+
    protected void TickPropagation()
     {
         #ifdef SERVER
@@ -2520,9 +2654,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 avgMs = m_TelemTotalProcessMs / m_TelemTickCount;
                 avgEdges = m_TelemTotalEdgesVisited / m_TelemTickCount;
             }
-            int overloadCount = m_Graph.GetOverloadedSourceCount();
             if (LFPG_LOG_LEVEL >= 2)
             {
+                int overloadCount = m_Graph.GetOverloadedSourceCount();
                 string tLog = "[Telemetry-Propagation]";
                 tLog = tLog + " ticks=" + m_TelemTickCount.ToString();
                 tLog = tLog + " avgMs=" + avgMs.ToString();
@@ -2707,6 +2841,8 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 }
                 vw = vw - 1;
             }
+            if (vWires.Count() > 0)
+                MarkVanillaDirty();
             vWires.Clear();
             anyChanged = true;
         }
@@ -2732,9 +2868,15 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
 			if (RemoveWiresTargeting(deviceId, m_ReusableReversePorts[portIndex]) > 0)
 				anyChanged = true;
 		}
+        // As in CutAllWiresFromDevice: whatever is left of it leaves the graph with it.
+        if (m_Graph)
+            m_Graph.OnDeviceRemoved(deviceId);
         int ni;
         for (ni = 0; ni < neighborIds.Count(); ni = ni + 1)
         {
+            // Still wired: removing its wire marked it, propagation writes its state.
+            if (m_Graph && !m_GraphFullRebuildRequired && m_Graph.GetNode(neighborIds[ni]))
+                continue;
             EntityAI neighborDev = LFPG_DeviceRegistry.Get().FindById(neighborIds[ni]);
             if (!neighborDev)
             {
@@ -2749,17 +2891,13 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         if (anyChanged)
         {
-            MarkVanillaDirty();
             PostBulkRebuildAndPropagate();
             FlushBroadcasts();
-            if (m_VanillaDirty)
-            {
-                FlushVanillaIfDirty();
-            }
             LFPG_Util.Warn("[VanillaGone] Cleaned wires for disappeared device " + deviceId);
         }
         m_LastKnownPos.Remove(deviceId);
-        RequestGlobalSelfHeal();
+        if (!m_ReverseIndexTrusted)
+            RequestGlobalSelfHeal();
         int nui;
         for (nui = 0; nui < neighborIds.Count(); nui = nui + 1)
         {
@@ -2832,6 +2970,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         int newCursor = batchEnd;
         int di;
+        bool vanillaGone = false;
         for (di = 0; di < m_ReusableDisappearedIds.Count(); di = di + 1)
         {
             string goneId = m_ReusableDisappearedIds[di];
@@ -2839,9 +2978,14 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             {
                 LFPG_Util.Warn("[Movement] Vanilla device disappeared id=" + goneId + " — cleaning orphan wires");
                 CleanDisappearedVanillaDevice(goneId);
+                vanillaGone = true;
             }
             UntrackDeviceFromPolling(goneId);
         }
+        // One write for all of them: left for the periodic flush, a crash would
+        // bring those wires back.
+        if (vanillaGone)
+            FlushVanillaIfDirty();
         int mi;
         for (mi = 0; mi < m_ReusableMovedIds.Count(); mi = mi + 1)
         {
@@ -2881,10 +3025,11 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     override void RequestGlobalSelfHeal(bool validationOnlyAfterCut = false)
     {
         #ifdef SERVER
+        // A cut whose reverse index matched the graph left nothing to heal.
+        if (validationOnlyAfterCut && !m_IndexHealAfterCut)
+            return;
         if (validationOnlyAfterCut && m_CutGraphRebuildQueued)
             m_ValidationAfterCutRequested = true;
-        else if (validationOnlyAfterCut && !m_IndexHealAfterCut)
-            return;
         if (m_SelfHealQueued) return;
         m_SelfHealQueued = true;
         bool bOnce = false;
@@ -3216,10 +3361,44 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         summary = summary + " devices=" + deviceCount.ToString();
         summary = summary + " owners_pruned=" + m_ValidationOwnersPruned.ToString();
         LFPG_Util.Info(summary);
-        if (m_FullSyncPendingPlayers.Count() > 0)
-            LFPG_StartNextFullSync();
+        // The spread resumes the sync this validation paused, or starts the queue.
+        // Starting the next player here dropped the rest of the paused one.
     }
     protected void LFPG_ProcessStartupValidationSlice()
+    {
+        // One slice per tick kept 2000 devices without wiring for almost a minute after
+        // each restart. Cheap slices now share the tick until its budget is spent.
+        int budgetStart = TickCount(0);
+        int prunedBefore;
+        bool goOn = m_ValidationActive;
+        while (goOn)
+        {
+            prunedBefore = m_ValidationOwnersPruned;
+            LFPG_RunValidationStep();
+            goOn = m_ValidationActive && LFPG_IsValidationSlicePhase();
+            // Pruned owners are sent to the players: one slice of them per tick at most.
+            if (m_ValidationOwnersPruned > prunedBefore)
+                goOn = false;
+            if (TickCount(budgetStart) >= LFPG_STARTUP_VALIDATE_BUDGET_TICKS)
+                goOn = false;
+        }
+    }
+    // The other phases do all their work at once and keep a tick of their own.
+    protected bool LFPG_IsValidationSlicePhase()
+    {
+        if (m_ValidationPhase == LFPG_VALIDATE_RESOLVE_VANILLA)
+            return true;
+        if (m_ValidationPhase == LFPG_VALIDATE_RESOLVE_LFPG)
+            return true;
+        if (m_ValidationPhase == LFPG_VALIDATE_BUILD_VALID)
+            return true;
+        if (m_ValidationPhase == LFPG_VALIDATE_REFRESH_LFPG)
+            return true;
+        if (m_ValidationPhase == LFPG_VALIDATE_REFRESH_VANILLA)
+            return true;
+        return m_ValidationPhase == LFPG_VALIDATE_PRUNE_LFPG;
+    }
+    protected void LFPG_RunValidationStep()
     {
         if (!m_ValidationActive)
             return;
@@ -3442,8 +3621,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     // Strike state rides the vanilla JSON store as an additive field
     // (LFPG_VanillaWireEntry.m_UnresolvedStrikes, no schema bump: a v0.7.44-style
     // additive field that old readers ignore and new readers default to 0).
-    protected int PruneUnresolvableVanillaWires()
+    protected int PruneUnresolvableVanillaWires(out bool networkChanged)
     {
+        networkChanged = false;
         #ifdef SERVER
         int totalPruned = 0;
         int totalMarked = 0;
@@ -3565,12 +3745,15 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         {
             m_VanillaWires.Remove(emptyOwners[eo]);
         }
-        // totalRelinked gates dirty too (review round 3, blocker 1): a relink
-        // registers the endpoint under the persisted id, but the graph edges
-        // only come back when the deferred rebuild runs. The dirty flag
-        // propagates to needsDeferredRebuild (vanillaDirtyBeforeFlush) with
-        // no dependency on a previous strike or another network event.
-        if (totalPruned > 0 || totalMarked > 0 || totalRecovered > 0 || totalRelinked > 0)
+        // totalRelinked counts as a change too (review round 3, blocker 1): a
+        // relink registers the endpoint under the persisted id, but the graph
+        // edges only come back when the deferred rebuild runs, with no
+        // dependency on a previous strike or another network event.
+        // A strike only counts restarts without the device: it has to reach
+        // the disk, but the network stays as it was.
+        if (totalPruned > 0 || totalRecovered > 0 || totalRelinked > 0)
+            networkChanged = true;
+        if (networkChanged || totalMarked > 0)
         {
             string shPruneMsg = "[SelfHeal] Safe prune summary: deleted=" + totalPruned.ToString() + " marked=" + totalMarked.ToString() + " recovered=" + totalRecovered.ToString() + " relinked=" + totalRelinked.ToString() + " quarantined=" + totalQuarantined.ToString() + " empty_owners=" + emptyOwners.Count().ToString();
             LFPG_Util.Info(shPruneMsg);
@@ -3680,7 +3863,10 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 }
             }
         }
-        int vanillaPruneCount = PruneUnresolvableVanillaWires();
+        // Read before the pass, because a strike leaves the file dirty as well.
+        bool vanillaDirtyBeforePrune = m_VanillaDirty;
+        bool vanillaNetworkChanged = false;
+        int vanillaPruneCount = PruneUnresolvableVanillaWires(vanillaNetworkChanged);
         LFPG_DeviceRegistry.Get().PruneNullEntries();
         array<EntityAI> allAfterPrune = new array<EntityAI>;
         LFPG_DeviceRegistry.Get().GetAll(allAfterPrune);
@@ -3719,7 +3905,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         m_CachedValidIds = null;
         bool vanillaDirtyBeforeFlush = m_VanillaDirty;
         bool needsDeferredRebuild = false;
-        if (newlyResolved > 0 || pruneCount > 0 || vanillaPruneCount > 0 || vanillaDirtyBeforeFlush)
+        if (newlyResolved > 0 || pruneCount > 0 || vanillaNetworkChanged || vanillaDirtyBeforePrune)
         {
             needsDeferredRebuild = true;
         }
@@ -3750,7 +3936,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         else
         {
-            LFPG_Util.Info("[DeferredPrune] rebuild=skipped newly_resolved=0 lfpg_pruned=0 vanilla_pruned=0 vanilla_dirty=0");
+            LFPG_Util.Info("[DeferredPrune] rebuild=skipped: no device or wire changed");
         }
         int deferredDurationMs = g_Game.GetTime() - deferredStartMs;
         int vanillaDirtySummary = 0;
@@ -4291,6 +4477,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         {
             m_ReverseIndexTrusted = false;
             m_IndexHealAfterCut = true;
+            m_GraphFullRebuildRequired = true;
         }
         m_CutAllGraphBatchActive = false;
         m_LastKnownPos.Remove(deviceId);
@@ -4318,10 +4505,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             {
                 string cutAllMsg = "[CutAll] All wires removed for device " + deviceId + " type=" + device.GetType();
                 LFPG_Util.Info(cutAllMsg);
-            }
-            if (m_VanillaDirty)
-            {
-                FlushVanillaIfDirty();
             }
         }
         else if (m_IndexHealAfterCut && !m_CutGraphRebuildQueued)
@@ -4411,15 +4594,15 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
     protected void LFPG_TickSolarPanels()
     {
         #ifdef SERVER
-        bool prevSun = m_SolarHasSun;
         LFPG_ComputeSunState();
-        if (m_SolarHasSun == prevSun)
-            return;
         int total = m_RegisteredSolars.Count();
         if (total == 0)
             return;
+        // Every panel is compared with the sun, not only on the dawn or dusk edge: one
+        // that ended up in the wrong state used to keep it until the next edge.
         int i;
         int updated = 0;
+        bool wantedOn;
         LFPG_SolarPanel panel;
         for (i = 0; i < total; i = i + 1)
         {
@@ -4428,10 +4611,23 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             panel = LFPG_SolarPanel.Cast(m_RegisteredSolars[i]);
             if (!panel)
                 continue;
-            panel.LFPG_UpdateSunState(m_SolarHasSun);
+            wantedOn = m_SolarHasSun;
+            if (panel.IsRuined())
+                wantedOn = false;
+            if (panel.LFPG_GetSourceOn() == wantedOn)
+                continue;
+            if (updated >= LFPG_SOLAR_UPDATES_PER_TICK)
+            {
+                // The rest go on the next scheduler tick, not 15 s later.
+                m_SchedSolarMs = LFPG_SOLAR_CHECK_MS - LFPG_SERVER_SCHEDULER_TICK_MS;
+                break;
+            }
+            panel.LFPG_UpdateSunState(wantedOn);
             updated = updated + 1;
         }
-        string msg = "[Solar] Sun changed to ";
+        if (updated == 0)
+            return;
+        string msg = "[Solar] Sun is ";
         msg = msg + m_SolarHasSun.ToString();
         msg = msg + ", updated ";
         msg = msg + updated.ToString();
@@ -4602,7 +4798,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             if (!castSpr)
                 continue;
             castSpr.LFPG_SetHasWaterSource(false);
-            castSpr.LFPG_SetSprinklerActive(false);
         }
         int t1Total = m_RegisteredT1Pumps.Count();
         LFPG_WaterPump castT1;
@@ -4694,6 +4889,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         bool sprActive;
         float curTank;
         float level;
+        float levelBefore;
         float sprDrainFactor;
         float netFactor;
         float netFill;
@@ -4761,7 +4957,10 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             }
             if (doTankFill && pumpPowered)
             {
-                level = curT2B.LFPG_GetTankLevel();
+                // One 60s credit is about 0.033 L, already above 0.01.
+                // The empty-tank test has to see the level before that add.
+                levelBefore = curT2B.LFPG_GetTankLevel();
+                level = levelBefore;
                 sprDrainFactor = sprCount * 0.5;
                 netFactor = 1.0 - sprDrainFactor;
                 netFill = fillAmount * netFactor;
@@ -4782,7 +4981,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                         incomingType = LIQUID_CLEANWATER;
                     }
                     currentType = curT2B.LFPG_GetTankLiquidType();
-                    if (level < 0.01)
+                    if (levelBefore < 0.01)
                     {
                         curT2B.LFPG_SetTankLiquidType(incomingType);
                     }
@@ -4793,6 +4992,16 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 }
                 curT2B.LFPG_SetTankLevel(level);
             }
+        }
+        // Only the ones no pump reached go off. Switching all of them off before the pump
+        // loops sent every working sprinkler to the clients again once a minute.
+        for (i = 0; i < m_RegisteredSprinklers.Count(); i = i + 1)
+        {
+            castSpr = LFPG_Sprinkler.Cast(m_RegisteredSprinklers[i]);
+            if (!castSpr)
+                continue;
+            if (!castSpr.LFPG_GetHasWaterSource())
+                castSpr.LFPG_SetSprinklerActive(false);
         }
         #endif
     }
@@ -5300,147 +5509,208 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         }
         #endif
     }
-    override int HandleSorterRequestSort(LFPG_Sorter sorter, string excludePlayerId)
+    // Container the sort button may empty right now. Null, with the reason in the log, if it may not.
+    protected EntityAI LFPG_GetSortableContainer(LFPG_Sorter sorter)
     {
-        #ifdef SERVER
         if (!sorter)
         {
             string w0 = "[Sorter] REQUEST_SORT: null sorter";
             LFPG_Util.Warn(w0);
-            return -1;
+            return null;
         }
         if (!sorter.LFPG_IsPowered())
         {
             string d0 = "[Sorter] REQUEST_SORT: sorter not powered";
             LFPG_Util.Debug(d0);
-            return -1;
+            return null;
         }
-        EntityAI container = sorter.LFPG_GetLinkedContainer();
+        EntityAI container = LFPG_SorterLogic.ResolveLinkedContainer(sorter);
         if (!container)
         {
             string w1 = "[Sorter] REQUEST_SORT: no linked container";
             LFPG_Util.Warn(w1);
-            return -1;
+            return null;
         }
         if (!LFPG_SorterLogic.CanTakeFromContainer(container, null))
         {
             string w2 = "[Sorter] REQUEST_SORT: container not accessible";
             LFPG_Util.Warn(w2);
-            return -1;
+            return null;
         }
-        LFPG_SortConfig filterConfig = sorter.LFPG_GetFilterConfig();
-        if (!filterConfig)
+        if (!sorter.LFPG_GetFilterConfig())
         {
             string w3 = "[Sorter] REQUEST_SORT: no filter config";
             LFPG_Util.Warn(w3);
-            return -1;
+            return null;
         }
         if (!container.GetInventory())
         {
             string w4 = "[Sorter] REQUEST_SORT: no inventory";
             LFPG_Util.Warn(w4);
-            return -1;
+            return null;
         }
-        CargoBase srcCargo = container.GetInventory().GetCargo();
-        if (!srcCargo)
+        if (!container.GetInventory().GetCargo())
         {
             string w5 = "[Sorter] REQUEST_SORT: no cargo";
             LFPG_Util.Warn(w5);
-            return -1;
+            return null;
         }
-		int maxEval = 200;
-        int itemCount = srcCargo.GetItemCount();
+        return container;
+    }
+    // Emptying a full container used to take a single frame. The click only queues it: every
+    // scheduler tick moves a few items and the player gets the answer after the last one.
+    override int HandleSorterRequestSort(LFPG_Sorter sorter, PlayerBase player, int responseSubId, int requestId)
+    {
+        #ifdef SERVER
+        EntityAI container = LFPG_GetSortableContainer(sorter);
+        if (!container)
+            return -1;
+        CargoBase cargo = container.GetInventory().GetCargo();
+        int itemCount = cargo.GetItemCount();
         if (itemCount <= 0)
         {
             string d1 = "[Sorter] REQUEST_SORT: cargo empty";
             LFPG_Util.Debug(d1);
             return 0;
         }
-		array<EntityAI> outputContainers = new array<EntityAI>;
-		int hasWireMask = CollectSorterOutputs(sorter, outputContainers);
-        if (hasWireMask == 0)
+        LFPG_SorterSortJob job;
+        int i;
+        for (i = 0; i < m_SorterSortJobs.Count(); i = i + 1)
         {
-            string d2 = "[Sorter] REQUEST_SORT: no wired outputs, bin-pack only";
-            LFPG_Util.Debug(d2);
-            LFPG_SorterLogic.RepackCargoInPlace(container);
-            array<EntityAI> repackOnly = new array<EntityAI>;
-            repackOnly.Insert(container);
-            BroadcastCargoRefreshToNearby(repackOnly, excludePlayerId);
-            return 0;
-        }
-        array<EntityAI> sortCache = new array<EntityAI>;
-        int ci = 0;
-        EntityAI sortItem = null;
-		for (ci = 0; ci < itemCount && ci < maxEval; ci = ci + 1)
-        {
-            sortItem = srcCargo.GetItem(ci);
-            if (sortItem)
+            // Asked twice: the answer already on its way serves the last request.
+            job = m_SorterSortJobs[i];
+            if (job.m_Sorter == sorter && job.m_Player == player)
             {
-                sortCache.Insert(sortItem);
+                job.m_RequestId = requestId;
+                return LFPG_SORTER_SORT_QUEUED;
             }
         }
-        int moved = 0;
-        int evaluated = 0;
-        int outputIdx = 0;
-        EntityAI destContainer = null;
-        bool moveResult = false;
-        array<EntityAI> dirtiedDests = new array<EntityAI>;
-        for (ci = 0; ci < sortCache.Count(); ci = ci + 1)
-        {
-            if (evaluated >= maxEval)
-                break;
-            sortItem = sortCache[ci];
-            if (!sortItem)
-                continue;
-            evaluated = evaluated + 1;
-            if (!container.CanReleaseCargo(sortItem))
-                continue;
-            outputIdx = LFPG_SorterLogic.EvaluateItem(sortItem, filterConfig, hasWireMask);
-            if (outputIdx < 0)
-                continue;
-			destContainer = outputContainers[outputIdx];
-            if (!destContainer)
-                continue;
-            if (destContainer == container)
-                continue;
-            moveResult = LFPG_SorterLogic.MoveItemToContainer(sortItem, destContainer);
-            if (moveResult)
-            {
-                moved = moved + 1;
-                if (dirtiedDests.Find(destContainer) < 0)
-                {
-                    dirtiedDests.Insert(destContainer);
-                }
-            }
-        }
-        int di = 0;
-        for (di = 0; di < dirtiedDests.Count(); di = di + 1)
-        {
-            dirtiedDests[di].SetSynchDirty();
-        }
-        if (moved > 0)
-        {
-            container.SetSynchDirty();
-        }
-        LFPG_SorterLogic.RepackCargoInPlace(container);
-        array<EntityAI> affectedContainers = new array<EntityAI>;
-        affectedContainers.Insert(container);
-        for (di = 0; di < dirtiedDests.Count(); di = di + 1)
-        {
-            if (affectedContainers.Find(dirtiedDests[di]) < 0)
-            {
-                affectedContainers.Insert(dirtiedDests[di]);
-            }
-        }
-        BroadcastCargoRefreshToNearby(affectedContainers, excludePlayerId);
-        string sortLog = "[Sorter] REQUEST_SORT: evaluated=";
-        sortLog = sortLog + evaluated.ToString();
-        sortLog = sortLog + " moved=";
-        sortLog = sortLog + moved.ToString();
-        LFPG_Util.Info(sortLog);
-        return moved;
+        job = new LFPG_SorterSortJob;
+        job.m_Sorter = sorter;
+        job.m_Container = container;
+        job.m_Player = player;
+        job.m_ResponseSubId = responseSubId;
+        job.m_RequestId = requestId;
+        for (i = 0; i < itemCount; i = i + 1)
+            job.m_Items.Insert(cargo.GetItem(i));
+        m_SorterSortJobs.Insert(job);
+        return LFPG_SORTER_SORT_QUEUED;
         #endif
         return -1;
+    }
+    protected void LFPG_TickSorterSort()
+    {
+        #ifdef SERVER
+        // Every click advances on its own: waiting in line could outlast the panel's timeout.
+        LFPG_SorterSortJob job;
+        EntityAI container;
+        bool usable;
+        bool repacked = false;
+        int jobIndex = 0;
+        while (jobIndex < m_SorterSortJobs.Count())
+        {
+            job = m_SorterSortJobs[jobIndex];
+            // Checked every time: since the last tick the sorter may have lost power or its container.
+            container = LFPG_GetSortableContainer(job.m_Sorter);
+            usable = false;
+            if (container && container == job.m_Container)
+                usable = true;
+            if (usable && job.m_Next < job.m_Items.Count())
+            {
+                usable = LFPG_SortNextItems(job, container);
+                if (usable)
+                {
+                    jobIndex = jobIndex + 1;
+                    continue;
+                }
+            }
+            // The repack goes through the whole container: one per tick.
+            if (usable && repacked)
+            {
+                jobIndex = jobIndex + 1;
+                continue;
+            }
+            if (usable)
+            {
+                LFPG_SorterLogic.RepackCargoInPlace(container);
+                repacked = true;
+            }
+            LFPG_FinishSorterSort(job, usable);
+            m_SorterSortJobs.RemoveOrdered(jobIndex);
+        }
+        #endif
+    }
+    // False when the last output went away halfway: the items left were not looked at.
+    protected bool LFPG_SortNextItems(LFPG_SorterSortJob job, EntityAI container)
+    {
+        LFPG_SortConfig filterConfig = job.m_Sorter.LFPG_GetFilterConfig();
+        int hasWireMask = CollectSorterOutputs(job.m_Sorter, m_SorterOutputContainers);
+        int end = Math.Min(job.m_Next + LFPG_SORTER_SORT_ITEMS_PER_TICK, job.m_Items.Count());
+        if (hasWireMask == 0)
+        {
+            if (job.m_Next > 0)
+                return false;
+            // No wired output from the start: nothing can leave, only the repack is left.
+            job.m_Next = job.m_Items.Count();
+        }
+        EntityAI item;
+        EntityAI destination;
+        int outputIndex;
+        while (job.m_Next < end)
+        {
+            item = job.m_Items[job.m_Next];
+            job.m_Next = job.m_Next + 1;
+            if (!item || !item.GetInventory())
+                continue;
+            // Somebody may have taken it since the click: it is no longer ours to move.
+            if (!item.GetInventory().GetCurrentInventoryLocation(m_SorterMoveSourceLocation))
+                continue;
+            if (m_SorterMoveSourceLocation.GetType() != InventoryLocationType.CARGO || m_SorterMoveSourceLocation.GetParent() != container)
+                continue;
+            if (!container.CanReleaseCargo(item))
+                continue;
+            outputIndex = LFPG_SorterLogic.EvaluateItem(item, filterConfig, hasWireMask);
+            if (outputIndex < 0)
+                continue;
+            destination = m_SorterOutputContainers[outputIndex];
+            if (!destination || destination == container)
+                continue;
+            if (!LFPG_SorterLogic.MoveItemToContainerReusable(item, destination, m_SorterMoveSourceLocation, m_SorterMoveDestinationLocation))
+                continue;
+            job.m_Moved = job.m_Moved + 1;
+            if (job.m_Affected.Find(destination) < 0)
+                job.m_Affected.Insert(destination);
+        }
+        return true;
+    }
+    protected void LFPG_FinishSorterSort(LFPG_SorterSortJob job, bool completed)
+    {
+        if (job.m_Container && job.m_Moved > 0)
+            job.m_Container.SetSynchDirty();
+        int i;
+        for (i = 0; i < job.m_Affected.Count(); i = i + 1)
+        {
+            if (job.m_Affected[i])
+                job.m_Affected[i].SetSynchDirty();
+        }
+        PlayerIdentity identity;
+        if (job.m_Player)
+            identity = job.m_Player.GetIdentity();
+        string excludePlayerId = "";
+        if (identity)
+            excludePlayerId = identity.GetId();
+        job.m_Affected.Insert(job.m_Container);
+        BroadcastCargoRefreshToNearby(job.m_Affected, excludePlayerId);
+        string sortLog = "[Sorter] REQUEST_SORT: evaluated=";
+        sortLog = sortLog + job.m_Next.ToString();
+        sortLog = sortLog + " moved=";
+        sortLog = sortLog + job.m_Moved.ToString();
+        if (!completed)
+            sortLog = sortLog + " (interrupted)";
+        LFPG_Util.Info(sortLog);
+        if (!identity)
+            return;
+        LFPG_RPCServerHandlerImpl.SendSorterSortAck(job.m_Player, identity, job.m_ResponseSubId, job.m_RequestId, completed, job.m_Moved);
     }
     override void RegisterMotionSensor(LFPG_MotionSensor sensor)
     {
@@ -5729,7 +5999,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             sprinklerDevice = LFPG_Sprinkler.Cast(m_RegisteredSprinklers[sprinklerIndex]);
             if (sprinklerDevice)
             {
-                if (sprinklerDevice.LFPG_GetSprinklerActive())
+                if (sprinklerDevice.LFPG_IsSpraying())
                 {
                     sprinklerPhaseActive = true;
                     break;
@@ -5747,7 +6017,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             sprinklerDevice = LFPG_Sprinkler.Cast(m_RegisteredSprinklers[sprinklerIndex]);
             if (!sprinklerDevice)
                 continue;
-            if (!sprinklerDevice.LFPG_GetSprinklerActive())
+            if (!sprinklerDevice.LFPG_IsSpraying())
                 continue;
             hasPlayerCell = LFPG_HasPlayerCellNear(sprinklerDevice.GetPosition(), LFPG_SPRINKLER_RADIUS);
             if (!hasPlayerCell)
@@ -5762,6 +6032,12 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         if (m_SprinklerPhaseCursor >= 10)
             m_SprinklerPhaseCursor = 0;
         #endif
+    }
+    // Every detector asks for up to 16 cells several times a second: a number instead of
+    // "x|z" avoids building those strings. Unique for cells within +-16383 (163 km).
+    protected int LFPG_PlayerCellKey(int cellX, int cellZ)
+    {
+        return (cellX + 16384) * 32768 + cellZ + 16384;
     }
     protected void LFPG_RebuildPlayerCells()
     {
@@ -5806,11 +6082,15 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
             cellX = Math.Floor(playerPos[0] / LFPG_PLAYER_CELL_SIZE_M);
             cellZ = Math.Floor(playerPos[2] / LFPG_PLAYER_CELL_SIZE_M);
             cellIndex = -1;
-			string cellKey = cellX.ToString() + "|" + cellZ.ToString();
-			if (!m_PlayerCellIndex.Find(cellKey, cellIndex))
+			bool cellKeyed = cellX > -16384 && cellX < 16384 && cellZ > -16384 && cellZ < 16384;
+			int cellKey = 0;
+			if (cellKeyed)
+				cellKey = LFPG_PlayerCellKey(cellX, cellZ);
+			if (!cellKeyed || !m_PlayerCellIndex.Find(cellKey, cellIndex))
 			{
                 cellIndex = m_PlayerCellX.Count();
-				m_PlayerCellIndex.Set(cellKey, cellIndex);
+				if (cellKeyed)
+					m_PlayerCellIndex.Set(cellKey, cellIndex);
                 m_PlayerCellX.Insert(cellX);
                 m_PlayerCellZ.Insert(cellZ);
                 m_PlayerCellStart.Insert(0);
@@ -5859,7 +6139,6 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         int dz;
         int queryX;
         int queryZ;
-        string cellKey;
         int cellTotal;
         int memberIndex;
         int memberEnd;
@@ -5871,9 +6150,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         minCellZ = Math.Floor((center[2] - radius) / LFPG_PLAYER_CELL_SIZE_M);
         maxCellZ = Math.Floor((center[2] + radius) / LFPG_PLAYER_CELL_SIZE_M);
         cellTotal = m_PlayerCellX.Count();
-        // Half-range guards keep subtraction and coordinate addition in int range.
+        // The index only holds cells that LFPG_PlayerCellKey can tell apart.
         // Outside this range the original linear query remains authoritative.
-        if (minCellX <= maxCellX && minCellZ <= maxCellZ && minCellX > -1073741824 && maxCellX < 1073741823 && minCellZ > -1073741824 && maxCellZ < 1073741823)
+        if (minCellX <= maxCellX && minCellZ <= maxCellZ && minCellX > -16384 && maxCellX < 16384 && minCellZ > -16384 && maxCellZ < 16384)
         {
             width = maxCellX - minCellX + 1;
             height = maxCellZ - minCellZ + 1;
@@ -5890,8 +6169,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 for (dz = 0; dz < height; dz = dz + 1)
                 {
                     queryZ = minCellZ + dz;
-                    cellKey = queryX.ToString() + "|" + queryZ.ToString();
-                    if (m_PlayerCellIndex.Find(cellKey, cellIndex))
+                    if (m_PlayerCellIndex.Find(LFPG_PlayerCellKey(queryX, queryZ), cellIndex))
                         m_PlayerQueryCells.Insert(cellIndex);
                 }
             }
@@ -5964,6 +6242,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         int rayChecked;
         int maintenanceBudget;
         int maintenanceRaycasts;
+        int firstWaitingLaser;
         LFPG_LaserDetector laser;
         LFPG_PressurePad pad;
         LFPG_MotionSensor sensor;
@@ -5981,12 +6260,11 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         sensorDue = false;
         if (padMod == 0 && totalPads > 0)
             padDue = true;
-        if (m_PlayerDetectCounter >= 10)
-        {
+        if (m_PlayerDetectCounter >= LFPG_SENSOR_SCAN_SLICES)
             m_PlayerDetectCounter = 0;
-            if (totalSensors > 0)
-                sensorDue = true;
-        }
+        // A tenth of the sensors per call: each one costs up to two raycasts per person in range.
+        if (m_PlayerDetectCounter < totalSensors)
+            sensorDue = true;
         needPlayers = false;
         if (totalLasers > 0)
             needPlayers = true;
@@ -6044,6 +6322,7 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         {
             if (m_LaserDetectCursor >= totalLasers)
                 m_LaserDetectCursor = 0;
+            firstWaitingLaser = -1;
             processCount = totalLasers;
             for (processIndex = 0; processIndex < processCount; processIndex = processIndex + 1)
             {
@@ -6056,11 +6335,34 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 laser = LFPG_LaserDetector.Cast(m_RegisteredLasers[registryIndex]);
                 if (!laser)
                     continue;
+                // Without power and already closed: whoever is near changes nothing.
+                if (!laser.LFPG_IsPowered() && !laser.LFPG_IsGateOpen())
+                    continue;
                 candidateCount = LFPG_CollectPlayerCandidates(laser.GetPosition(), LFPG_LASER_BEAM_RANGE_M + LFPG_LASER_VEHICLE_REACH_M);
                 laserEvaluated = laserEvaluated + 1;
                 if (candidateCount == 0)
+                {
                     laserDormant = laserDormant + 1;
+                    // Nobody near and already closed: nothing can change.
+                    if (!laser.LFPG_IsGateOpen())
+                        continue;
+                }
                 stateChanged = laser.LFPG_EvaluateCrossing(m_PlayerCandidates);
+                // After evaluating, so measuring now cannot hide someone who is crossing.
+                if (candidateCount > 0 && laser.LFPG_IsShortBeamRefreshDue(nowMs))
+                {
+                    // Same budget as the maintenance above.
+                    if (maintenanceRaycasts < maintenanceBudget)
+                    {
+                        laser.LFPG_UpdateBeamRaycast();
+                        raycasts = raycasts + 1;
+                        maintenanceRaycasts = maintenanceRaycasts + 1;
+                    }
+                    else if (firstWaitingLaser < 0)
+                    {
+                        firstWaitingLaser = registryIndex;
+                    }
+                }
                 if (stateChanged)
                 {
                     deviceId = laser.LFPG_GetDeviceId();
@@ -6069,6 +6371,9 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                     laserChanged = laserChanged + 1;
                 }
             }
+            // Whoever ran out of budget goes first next time.
+            if (firstWaitingLaser >= 0)
+                m_LaserDetectCursor = firstWaitingLaser;
         }
         if (laserChanged > 0)
         {
@@ -6102,7 +6407,11 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 candidateCount = LFPG_CollectPlayerCandidates(pad.GetPosition(), 1.0);
                 padEvaluated = padEvaluated + 1;
                 if (candidateCount == 0)
+                {
                     padDormant = padDormant + 1;
+                    if (!pad.LFPG_IsGateOpen())
+                        continue;
+                }
                 stateChanged = pad.LFPG_EvaluatePresence(m_PlayerCandidates);
                 if (stateChanged)
                 {
@@ -6128,24 +6437,23 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
         sensorChanged = 0;
         if (sensorDue)
         {
-            if (m_SensorDetectCursor >= totalSensors)
-                m_SensorDetectCursor = 0;
-            processCount = totalSensors;
-            for (processIndex = 0; processIndex < processCount; processIndex = processIndex + 1)
+            for (registryIndex = m_PlayerDetectCounter; registryIndex < totalSensors; registryIndex = registryIndex + LFPG_SENSOR_SCAN_SLICES)
             {
-                registryIndex = m_SensorDetectCursor;
-                m_SensorDetectCursor = m_SensorDetectCursor + 1;
-                if (m_SensorDetectCursor >= totalSensors)
-                    m_SensorDetectCursor = 0;
                 if (registryIndex >= m_RegisteredSensors.Count())
-                    continue;
+                    break;
                 sensor = LFPG_MotionSensor.Cast(m_RegisteredSensors[registryIndex]);
                 if (!sensor)
+                    continue;
+                if (!sensor.LFPG_IsPowered() && !sensor.LFPG_IsGateOpen())
                     continue;
                 candidateCount = LFPG_CollectPlayerCandidates(sensor.GetPosition(), LFPG_SENSOR_RANGE_M);
                 sensorEvaluated = sensorEvaluated + 1;
                 if (candidateCount == 0)
+                {
                     sensorDormant = sensorDormant + 1;
+                    if (!sensor.LFPG_IsGateOpen())
+                        continue;
+                }
                 stateChanged = sensor.LFPG_EvaluateDetection(m_PlayerCandidates);
                 if (stateChanged)
                 {
@@ -6261,7 +6569,14 @@ class LFPG_NetworkManagerImpl : LFPG_NetworkManager
                 }
             }
             if (maxStored < LFPG_PROPAGATION_EPSILON)
+            {
+                if (LFPG_ZeroEmptyBatteryContribution(batId, batEnt))
+                {
+                    m_Graph.MarkNodeDirty(batId, LFPG_DIRTY_INPUT);
+                    dirtyCount = dirtyCount + 1;
+                }
                 continue;
+            }
             float healthRatio = 1.0;
             float maxHP = batEnt.GetMaxHealth(hpZone, hpPart);
             if (maxHP > 0.1)

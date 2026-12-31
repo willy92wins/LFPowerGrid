@@ -223,6 +223,8 @@ class LFPG_ActionUpgradeSolarPanel : ActionContinuousBase
         if (!excessItem)
             return false;
     
+        // Keep vanilla health (including zones), variables and agents; quantity is the surplus.
+        MiscGameplayFunctions.TransferItemProperties(item, excessItem, true, true, true, true);
         excessItem.SetQuantity(excessQty);
         return true;
     }

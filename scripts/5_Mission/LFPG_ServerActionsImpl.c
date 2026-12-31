@@ -19,7 +19,9 @@ class LFPG_ServerActionsImpl : LFPG_ServerActions
             dev.m_UTSSettings = new UniversalTemperatureSourceSettings();
             dev.m_UTSSettings.m_Updateable = true;
             dev.m_UTSSettings.m_ManualUpdate = false;
-            float utsInterval = 3.0;
+            // A power cut restarts every heater at once: different periods keep them from
+            // updating in the same frame. The heat uses the measured time, so it is the same.
+            float utsInterval = Math.RandomFloat(3.0, 3.5);
             dev.m_UTSSettings.m_UpdateInterval = utsInterval;
             dev.m_UTSSettings.m_RangeFull = st.HeaterHeatFullWarmthRadiusM;
             dev.m_UTSSettings.m_RangeMax = st.HeaterHeatFadeOutRadiusM;
@@ -71,13 +73,13 @@ class LFPG_ServerActionsImpl : LFPG_ServerActions
         bool wasActive = dev.m_UTSource.IsActive();
         dev.m_UTSource.SetActive(active);
         bool nowActive = dev.m_UTSource.IsActive();
-        if (wasActive != nowActive)
+        if (wasActive != nowActive && LFPG_LOG_LEVEL >= 2)
         {
             string heatMsg = "[LFPG_Heater] Heat source active=";
             heatMsg = heatMsg + nowActive.ToString();
             heatMsg = heatMsg + " id=";
             heatMsg = heatMsg + dev.LFPG_GetDeviceId();
-            LFPG_Util.Info(heatMsg);
+            LFPG_Util.Debug(heatMsg);
         }
         #endif
     }

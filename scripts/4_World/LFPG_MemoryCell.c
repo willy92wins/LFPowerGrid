@@ -517,7 +517,7 @@ class LFPG_MemoryCell : LFPG_WireOwnerBase
             }
         }
 
-        if (desiredState == m_LastVisualState)
+        if (desiredState == m_LastVisualState && !m_LFPG_ForceRepaint)
             return;
 
         m_LastVisualState = desiredState;

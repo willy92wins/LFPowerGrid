@@ -493,17 +493,13 @@ modded class Hologram
         vector camPos = g_Game.GetCurrentCameraPosition();
         vector camDir = g_Game.GetCurrentCameraDirection();
 
-        // FIX: Looking-at-sky guard. Vanilla constant LOOKING_TO_SKY = 0.75.
-        // When looking nearly straight up, camera ray goes into sky and misses
-        // everything, causing hologram to jump to max range. Use ground-snap
-        // at player position instead.
+        // Pitch above 0.75 used to return before the raycast, so a ceiling
+        // under the crosshair never classified. Still snap to the player
+        // when that upward ray misses, instead of jumping to max range.
+        bool lookingUp = false;
         if (camDir[1] > LFPG_HOLO_LOOK_UP_SKY)
-        {
-            vector skyFallbackPos = LFPG_GroundSnap(player.GetPosition(), LFPG_HOLO_SURFACE_SKY);
-            vector skyFallbackOri = LFPG_CalcFloorOrientation();
-            LFPG_ApplySmoothed(skyFallbackPos, skyFallbackOri, timeslice, projection);
-            return;
-        }
+            lookingUp = true;
+
         vector rayEnd = camPos + (camDir * LFPG_HOLO_MAX_RANGE);
 
         vector hitPos;
@@ -527,9 +523,17 @@ modded class Hologram
 
         if (!hit)
         {
-            // No surface hit - project to max range and ground-snap
-            vector noHitGroundPos = LFPG_GroundSnap(rayEnd, LFPG_HOLO_SURFACE_MISS);
+            vector noHitGroundPos;
             vector noHitOri = LFPG_CalcFloorOrientation();
+            if (lookingUp)
+            {
+                noHitGroundPos = LFPG_GroundSnap(player.GetPosition(), LFPG_HOLO_SURFACE_SKY);
+            }
+            else
+            {
+                // No surface hit - project to max range and ground-snap
+                noHitGroundPos = LFPG_GroundSnap(rayEnd, LFPG_HOLO_SURFACE_MISS);
+            }
 
             LFPG_ApplySmoothed(noHitGroundPos, noHitOri, timeslice, projection);
             return;

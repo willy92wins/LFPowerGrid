@@ -157,6 +157,12 @@ class LFPG_Sprinkler : LFPG_DeviceBase
         #endif
     }
 
+    // The pump flag ignores this device's own power.
+    bool LFPG_IsSpraying()
+    {
+        return m_SprinklerActive && m_PoweredNet;
+    }
+
     bool LFPG_GetHasWaterSource()
     {
         return m_HasWaterSource;
@@ -315,8 +321,9 @@ class LFPG_Sprinkler : LFPG_DeviceBase
     override void LFPG_OnVarSync()
     {
         #ifndef SERVER
+        bool spraying = LFPG_IsSpraying();
         // ---- Sound toggle ----
-        if (m_SprinklerActive && !m_LoopSound)
+        if (spraying && !m_LoopSound)
         {
             string soundSet = LFPG_SPRINKLER_LOOP_SOUNDSET;
             m_LoopSound = SEffectManager.PlaySound(soundSet, GetPosition());
@@ -325,19 +332,19 @@ class LFPG_Sprinkler : LFPG_DeviceBase
                 m_LoopSound.SetAutodestroy(false);
             }
         }
-        if (!m_SprinklerActive && m_LoopSound)
+        if (!spraying && m_LoopSound)
         {
             m_LoopSound.SoundStop();
             m_LoopSound = null;
         }
         // ---- Particle toggle ----
-        if (m_SprinklerActive && !m_SprayEffect)
+        if (spraying && !m_SprayEffect)
         {
             int sprayId = ParticleList.LFPG_SPRINKLER_SPRAY;
             vector sprayPos = LFPG_GetSprayPosition();
             LFPG_PlayParticle(m_SprayEffect, sprayId, sprayPos);
         }
-        if (!m_SprinklerActive && m_SprayEffect)
+        if (!spraying && m_SprayEffect)
         {
             LFPG_StopParticle(m_SprayEffect);
         }
@@ -348,7 +355,7 @@ class LFPG_Sprinkler : LFPG_DeviceBase
     // LFPG_TickWatering — SERVER: water gardens + wet items + wet players
     //
     // Called by NM TickSimpleDevices (counter==8, ~10s effective).
-    // Only called when m_SprinklerActive == true (NM pre-filters).
+    // Only called when LFPG_IsSpraying() is true (NM pre-filters).
     //
     // Phase A: Find GardenBase within radius → LFPG_WaterFromSprinkler()
     // Phase B: Find ItemBase within radius → SetWet() increment

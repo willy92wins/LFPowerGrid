@@ -172,9 +172,7 @@ static const float LFPG_PREVIEW_LINE_WIDTH     = 3.0;    // v0.7.38 (L1): previe
 
 // ---- Load calculation (v0.7.8, Sprint 4.3: active in graph propagation) ----
 // LoadRatio = totalDemand / sourceCapacity.
-// These thresholds drive cable visual state on both server (graph) and client (renderer).
-// v1.0: WARNING removed — binary overload (all-off when demand > capacity).
-static const float LFPG_LOAD_CRITICAL_THRESHOLD = 1.00;   // >= 100% = OVERLOADED
+// v1.0: binary overload (all-off when demand > capacity): LFPG_ElecNode.m_Overloaded.
 
 // Default values (used when device doesn't declare custom values).
 // LFPG devices override via LFPG_GetCapacity / LFPG_GetConsumption.
@@ -295,7 +293,9 @@ static const int   LFPG_VANILLA_UNRESOLVED_DELETE_STRIKES = 3;
 static const float LFPG_VANILLA_RELINK_RADIUS = 0.40;  // conservative relink scan for shifted vanilla targets (superset of the 0.25 m resolve radius, unique-candidate-only)
 static const float LFPG_VANILLA_FLUSH_S = 5.0;
 static const int   LFPG_FULLSYNC_SENDS_PER_TICK = 4;
-static const int   LFPG_STARTUP_VALIDATE_OWNERS_PER_TICK = 16;
+static const int   LFPG_FULLSYNC_EXAMINES_PER_TICK = 128;  // devices checked for range per tick; out of range ones send nothing
+static const int   LFPG_STARTUP_VALIDATE_OWNERS_PER_TICK = 16;    // per slice; a tick runs more slices while its budget lasts
+static const int   LFPG_STARTUP_VALIDATE_BUDGET_TICKS = 40000;     // TickCount units, about 4 ms
 static const int   LFPG_REMOTE_PAIR_CAP = 32;
 
 // World coordinate bounds for waypoint validation (generous for custom maps up to 20km).
@@ -368,7 +368,8 @@ enum LFPG_RPC_SubId
     SYNC_OWNER_WIRES_DELTA      = 72,  // v1.2.3: server->client generation-checked wire mutation delta
     SYNC_OWNER_WIRES_V2         = 73,  // v1.2.3: server->client owner snapshot with explicit generation
     SEARCHLIGHT_EXIT_V2         = 74,  // v1.2.3: client->server final aim plus searchlight exit
-    CCTV_AIM                    = 75   // Client->Server: committed camera PTZ + kind (0 ordinary / 1 final)
+    CCTV_AIM                    = 75,  // Client->Server: committed camera PTZ + kind (0 ordinary / 1 final)
+    FULL_SYNC_STARTED           = 76   // Server->Client: a full sync begins, with the position it covers
 };
 
 enum LFPG_WireDeltaOp
@@ -384,6 +385,8 @@ static const int LFPG_SORTER_ITEMS_PER_TICK = 3;      // max items moved per sor
 static const int LFPG_SORTER_BATCH_SIZE     = 8;      // max sorters processed per tick
 static const int LFPG_SORTER_MAX_EVAL       = 20;     // max rule evaluations per sorter per tick
 static const int LFPG_SORTER_RULECHECK_BUDGET = 512;  // max actual rule checks + config cache misses per scheduler tick
+static const int LFPG_SORTER_SORT_ITEMS_PER_TICK = 20; // sort button: items looked at per scheduler tick (100 ms)
+static const int LFPG_SORTER_SORT_QUEUED    = -2;     // sort button: accepted, the answer is sent when it ends
 static const int LFPG_SORTER_PREVIEW_CAP    = 50;     // max items in preview RPC response
 static const float LFPG_SORTER_PREVIEW_DEBOUNCE_S = 0.6; // coalesce rapid live-rule edits beyond the server action cooldown
 static const float LFPG_SORTER_PREVIEW_INFLIGHT_TIMEOUT_S = 3.0; // recover when a rejected request has no response
@@ -394,6 +397,7 @@ static const float LFPG_SENSOR_RANGE_M      = 15.0;   // detection range (metres
 static const float LFPG_SENSOR_RANGE_SQ     = 225.0;  // 15.0² pre-computed (avoids multiply per player)
 static const float LFPG_SENSOR_CONSUMPTION  = 5.0;    // self-consumption (u/s)
 static const float LFPG_SENSOR_HOLD_SEC     = 5.0;    // gate hold time after last detection (seconds)
+static const int   LFPG_SENSOR_SCAN_SLICES  = 10;     // each sensor looks once every 10 detection ticks (3 s)
 static const float LFPG_SENSOR_LOS_MARGIN   = 0.3;    // LOS clearance margin (metres, linear)
 static const float LFPG_SENSOR_TARGET_HIGH  = 1.0;    // LOS target height: standing torso
 static const float LFPG_SENSOR_TARGET_LOW   = 0.4;    // LOS target height: crouching center
@@ -549,7 +553,8 @@ static const float LFPG_PROPAGATE_TICK_MS = 100.0;
 
 // ---- Dirty queue compaction (Sprint 4.2 S2, H4) ----
 // Head-index approach: entries are consumed from the front via m_DirtyQueueHead.
-// Physical compaction only occurs when head exceeds this threshold.
+// Physical compaction only occurs when head exceeds this threshold and at least
+// as many entries were consumed as are pending, so a long queue is not copied over and over.
 // Prevents per-tick array copies while bounding memory growth.
 static const int LFPG_DIRTY_QUEUE_COMPACT_THRESHOLD = 128;
 
@@ -584,9 +589,16 @@ static const int   LFPG_MAX_WIRES_PER_PLAYER = 128;    // global per-player wire
 static const float LFPG_RPC_COOLDOWN_S       = 0.5;    // seconds between player RPC actions
 static const float LFPG_DEVICE_SYNC_COOLDOWN_S = 30.0;  // v0.7.35 D1: client-side cooldown per device sync request
 static const int   LFPG_DEVICE_SYNC_BATCH_DEBOUNCE_MS = 200;
-static const int   LFPG_DEVICE_SYNC_CHUNK_SPACING_MS = 600;
-static const int   LFPG_DEVICE_SYNC_BATCH_MAX = 64;
+static const int   LFPG_DEVICE_SYNC_CHUNK_SPACING_MS = 150;
+static const int   LFPG_DEVICE_SYNC_BATCH_MAX = 16;     // devices answered in one server frame
+static const float LFPG_DEVICE_SYNC_RATE_S = 0.1;       // seconds between batches of one player, on average
+static const float LFPG_DEVICE_SYNC_BURST_S = 0.5;      // batches the network delivers together are not lost
 static const int   LFPG_WIRE_DELTA_MAX_ENTRIES = 64;
+
+// ---- Client repaint after stream-in ----
+// The engine puts the config materials back shortly after the first sync of a device (0.1 s measured on LAN).
+static const int   LFPG_STREAM_IN_REPAINT_MS = 1000;
+static const int   LFPG_STREAM_IN_REPAINT_LATE_MS = 5000;
 
 // ---- Culling and visibility ----
 static const float LFPG_CULL_DISTANCE_M      = 50.0;   // max render distance for cables
@@ -671,7 +683,8 @@ static const int   LFPG_CABLE_DECORATOR_BUDGET = 64;  // endcaps + joints per fr
 
 // ---- Retry system ----
 static const int   LFPG_RETRY_MAX            = 5;      // max retry attempts for deferred wires
-static const float LFPG_RETRY_TICK_S         = 2.0;    // seconds between retry ticks
+static const float LFPG_RETRY_TICK_S         = 2.0;    // seconds between retry passes
+static const int   LFPG_RETRY_BUILDS_PER_FRAME = 4;    // queued wires built per frame during a pass
 static const float LFPG_RETRY_BUDGET_TTL_S   = 60.0;   // v0.7.38 (M11): TTL for BUDGET retries
 
 // ---- Reconciliation system (v0.7.38, Audit #1 mitigation) ----
@@ -728,6 +741,7 @@ static const bool LFPG_DIAG_PT_CHAIN = false;
 // Moved from LFPG_SolarPanel per-panel constants to shared defines.
 // NetworkManager runs a single timer that updates all solar panels atomically.
 static const int   LFPG_SOLAR_CHECK_MS   = 15000;  // check interval (ms)
+static const int   LFPG_SOLAR_UPDATES_PER_TICK = 16;  // panels switched per scheduler tick at dawn and dusk
 static const int   LFPG_SOLAR_DAWN_HOUR  = 6;      // daylight start hour
 static const int   LFPG_SOLAR_DUSK_HOUR  = 20;     // daylight end hour
 

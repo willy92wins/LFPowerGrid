@@ -766,7 +766,7 @@ class LFPG_SorterLogic
         if (item.IsKindOf(k))
             return LFPG_SORT_CAT_TOOL;
 
-        k = "WhetStone";
+        k = "Whetstone";
         if (item.IsKindOf(k))
             return LFPG_SORT_CAT_TOOL;
 
@@ -848,6 +848,23 @@ class LFPG_SorterLogic
         cfgPath = cfgPath + cfgSuffix;
         sZero = " 0";
         sOne = " 1";
+
+        // Magazines and weapons live in their own config roots: without these two they all
+        // counted as 1x1, so size rules missed them and the repack planned wrong slots.
+        if (!g_Game.ConfigIsExisting(cfgPath))
+        {
+            cfgPrefix = "CfgMagazines ";
+            cfgPath = cfgPrefix;
+            cfgPath = cfgPath + typeName;
+            cfgPath = cfgPath + cfgSuffix;
+        }
+        if (!g_Game.ConfigIsExisting(cfgPath))
+        {
+            cfgPrefix = "CfgWeapons ";
+            cfgPath = cfgPrefix;
+            cfgPath = cfgPath + typeName;
+            cfgPath = cfgPath + cfgSuffix;
+        }
 
         if (g_Game.ConfigIsExisting(cfgPath))
         {
@@ -934,54 +951,13 @@ class LFPG_SorterLogic
     }
 
     // ---------------------------------------------------------
-    // MoveItemToContainer: server-authoritative inventory move.
+    // MoveItemToContainerReusable: server-authoritative inventory move.
     // Returns true if item was successfully moved.
     //
     // Pattern: FindFreeLocationFor → LocationSyncMoveEntity.
     // Explicit src→dst avoids double-lookup from TakeEntityToInventory.
     // ---------------------------------------------------------
-    static bool MoveItemToContainer(EntityAI item, EntityAI destContainer)
-    {
-        if (!item)
-            return false;
-
-        if (!destContainer)
-            return false;
-
-        // S3.1: Check destination container is accessible
-        if (!CanPutIntoContainer(destContainer, item))
-            return false;
-
-        GameInventory srcInv = item.GetInventory();
-        if (!srcInv)
-            return false;
-
-        GameInventory destInv = destContainer.GetInventory();
-        if (!destInv)
-            return false;
-
-        // Check if item fits in destination cargo
-        InventoryLocation il_dst = new InventoryLocation;
-        bool fits = destInv.FindFreeLocationFor(item, FindInventoryLocationType.CARGO, il_dst);
-        if (!fits)
-            return false;
-
-        // Read current location
-        InventoryLocation il_src = new InventoryLocation;
-        srcInv.GetCurrentInventoryLocation(il_src);
-
-        // Server-authoritative move: explicit src → dst
-        bool moved = GameInventory.LocationSyncMoveEntity(il_src, il_dst);
-        if (moved)
-        {
-            // Server-initiated moves need the inventory command so clients update
-            // their replicated copy; SetSynchDirty alone does not send the move.
-            InventoryInputUserData.SendServerMove(null, InventoryCommandType.SYNC_MOVE, il_src, il_dst);
-        }
-        return moved;
-    }
-
-    // Periodic scheduler variant: caller owns both reusable locations.
+    // Caller owns both reusable locations.
     static bool MoveItemToContainerReusable(EntityAI item, EntityAI destContainer, InventoryLocation sourceLocation, InventoryLocation destinationLocation)
     {
         if (!item)
@@ -1007,6 +983,8 @@ class LFPG_SorterLogic
             return false;
         sourceInventory.GetCurrentInventoryLocation(sourceLocation);
         bool moved = GameInventory.LocationSyncMoveEntity(sourceLocation, destinationLocation);
+        // Server-initiated moves need the inventory command so clients update
+        // their replicated copy; SetSynchDirty alone does not send the move.
         if (moved)
             InventoryInputUserData.SendServerMove(null, InventoryCommandType.SYNC_MOVE, sourceLocation, destinationLocation);
         return moved;
@@ -1239,6 +1217,13 @@ class LFPG_SorterLogic
 					continue;
 
 				ilDst.SetCargo(container, cItem, 0, placedRow[idx], placedCol[idx], placedFlip[idx]);
+
+				// Already there. Moving it anyway sent every item to the clients on each click.
+				if (ilSrc.CompareLocationOnly(ilDst) && ilSrc.GetFlip() == ilDst.GetFlip())
+				{
+					done[idx] = true;
+					continue;
+				}
 
 				moveOk = GameInventory.LocationSyncMoveEntity(ilSrc, ilDst);
                 if (moveOk)

@@ -611,6 +611,8 @@ class LFPG_CableRenderer
     // Retry queue: wires that failed to build due to unresolved targets.
     // Keyed by wireKey ("ownerId|wireIdx").
     protected ref map<string, ref LFPG_RetryEntry> m_RetryQueue;
+    protected ref array<string> m_RetryPassKeys; // keys of the pass in progress
+    protected int m_RetryPassIndex;              // next key of that pass
 
     // Pre-allocated temp arrays (avoids GC pressure in helpers)
     protected ref array<vector> m_TempPoints;
@@ -698,6 +700,8 @@ class LFPG_CableRenderer
         m_ByOwnerId      = new map<string, ref LFPG_OwnerWireState>;
         m_WireSegments   = new map<string, ref LFPG_WireSegmentInfo>;
         m_RetryQueue      = new map<string, ref LFPG_RetryEntry>;
+        m_RetryPassKeys   = new array<string>;
+        m_RetryPassIndex  = 0;
         m_TempPoints      = new array<vector>;
         m_SagPoints       = new array<vector>;
 		m_BoundsPoints = new array<vector>;
@@ -794,11 +798,12 @@ class LFPG_CableRenderer
             m_CullAccS = 0.0;
             CullTick();
         }
-        if (m_RetryAccS >= LFPG_RETRY_TICK_S)
+        if (m_RetryAccS >= LFPG_RETRY_TICK_S && m_RetryPassIndex >= m_RetryPassKeys.Count())
         {
             m_RetryAccS = 0.0;
-            RetryTick();
+            StartRetryPass();
         }
+        RetryTick();
 
         float purgePeriodS = NEG_CACHE_PURGE_INTERVAL_MS / 1000.0;
         if (m_PurgeAccS >= purgePeriodS)
@@ -1501,6 +1506,9 @@ class LFPG_CableRenderer
         int i;
         for (i = 0; i < m_PendingDeviceSyncLow.Count(); i = i + 1)
         {
+            // The rest waits for the next flush.
+            if (m_DeviceSyncBatchIds.Count() >= LFPG_DEVICE_SYNC_BATCH_MAX)
+                break;
             string deviceId = m_PendingDeviceSyncLow.GetKey(i);
             bool forced = false;
             m_PendingDeviceSyncForced.Find(deviceId, forced);
@@ -1522,10 +1530,7 @@ class LFPG_CableRenderer
                 }
             }
 
-            if (m_DeviceSyncBatchIds.Count() < LFPG_DEVICE_SYNC_BATCH_MAX)
-            {
-                m_DeviceSyncBatchIds.Insert(deviceId);
-            }
+            m_DeviceSyncBatchIds.Insert(deviceId);
         }
 
         for (i = 0; i < m_DeviceSyncDropIds.Count(); i = i + 1)
@@ -2340,6 +2345,7 @@ class LFPG_CableRenderer
         if (!player) return;
 
         vector pp = player.GetPosition();
+        LFPG_WiringClient.TrackFullSyncArea(pp);
         float bubbleM = m_DeviceBubbleM;
 
         // v0.7.9: prepare deferred removal list for ghost owners
@@ -3876,30 +3882,37 @@ class LFPG_CableRenderer
     // ===========================
     // RetryTick - deferred wire build
     // ===========================
-    // Runs every 5s. Only processes wires in the retry queue.
+    // StartRetryPass lists the retry queue every LFPG_RETRY_TICK_S. RetryTick walks
+    // that list and builds a few wires per frame, so entering a base does not build
+    // every queued wire in one frame. A pass examines each entry once.
+    protected void StartRetryPass()
+    {
+        // Keys are copied because the queue cannot be modified while iterating it.
+        m_RetryPassKeys.Clear();
+        m_RetryPassIndex = 0;
+        int i;
+        for (i = 0; i < m_RetryQueue.Count(); i = i + 1)
+        {
+            m_RetryPassKeys.Insert(m_RetryQueue.GetKey(i));
+        }
+    }
+
     // v0.7.10 P3: Differentiates TARGET_MISSING vs BUDGET retries.
     // Budget retries do NOT consume retry attempts (they aren't failures).
     // TARGET_MISSING retries only increment when resolution actually fails.
     protected void RetryTick()
     {
-        if (m_RetryQueue.Count() == 0)
+        if (m_RetryPassIndex >= m_RetryPassKeys.Count())
             return;
-
-        // Collect keys to process (cannot modify map during iteration)
-        m_TempKeys.Clear();
-        int i;
-        for (i = 0; i < m_RetryQueue.Count(); i = i + 1)
-        {
-            m_TempKeys.Insert(m_RetryQueue.GetKey(i));
-        }
 
         // G5: get render metrics once outside loop
         LFPG_RenderMetrics retTelRnd = LFPG_Telemetry.GetRender();
 
-        int k;
-        for (k = 0; k < m_TempKeys.Count(); k = k + 1)
+        int buildsLeft = LFPG_RETRY_BUILDS_PER_FRAME;
+        while (buildsLeft > 0 && m_RetryPassIndex < m_RetryPassKeys.Count())
         {
-            string wireKey = m_TempKeys[k];
+            string wireKey = m_RetryPassKeys[m_RetryPassIndex];
+            m_RetryPassIndex = m_RetryPassIndex + 1;
             ref LFPG_RetryEntry entry;
             if (!m_RetryQueue.Find(wireKey, entry) || !entry)
             {
@@ -4000,6 +4013,7 @@ class LFPG_CableRenderer
 			st.lastPowered = IsOwnerActive(ownerObj);
 			st.lastLoadRatio = LFPG_DeviceAPI.GetLoadRatio(ownerObj);
 			st.lastOverloaded = LFPG_DeviceAPI.GetOverloaded(ownerObj);
+			buildsLeft = buildsLeft - 1;
 			if (!BuildWire(wireKey, m_TempPoints, st.lastPowered, a, b, wd.m_Waypoints, entry.wireIndex))
 			{
 				entry.reason = LFPG_RetryReason.BUDGET;

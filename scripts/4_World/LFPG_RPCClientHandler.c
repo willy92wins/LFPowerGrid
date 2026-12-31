@@ -83,6 +83,18 @@ class LFPG_RPCClientHandler
         {
             HandleSyncServerSettings(ctx);
         }
+        else if (subId == LFPG_RPC_SubId.FULL_SYNC_STARTED)
+        {
+            HandleFullSyncStarted(ctx);
+        }
+    }
+
+    static void HandleFullSyncStarted(ParamsReadContext ctx)
+    {
+        vector centre;
+        if (!ctx.Read(centre)) return;
+
+        LFPG_WiringClient.OnFullSyncStarted(centre);
     }
 
     static void HandleSyncServerSettings(ParamsReadContext ctx)
@@ -645,10 +657,13 @@ class LFPG_RPCClientHandler
             return;
         if (!ctx.Read(movedCount))
             return;
+        int requestId = 0;
+        if (!ctx.Read(requestId))
+            return;
 
-        LFPG_SorterView_TEST.OnSortAck(success, movedCount);
+        LFPG_SorterView_TEST.OnSortAck(success, movedCount, requestId);
 
-		if (success)
+		if (success || movedCount > 0)
         {
             player.UpdateInventoryMenu();
 
