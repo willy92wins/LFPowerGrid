@@ -569,11 +569,17 @@ class LFPG_Generator : PowerGenerator
         return false;
     }
 
+    // The four sockets on the panel of the vanilla model, which has no memory points for them.
     vector LFPG_GetPortWorldPos(string portName)
     {
-        vector p = GetPosition();
-        p[1] = p[1] + 1.0;
-        return p;
+        vector socket = "-0.1365 0.32 0.205";
+        if (portName == "output_2")
+            socket = "-0.245 0.32 0.205";
+        if (portName == "output_3")
+            socket = "-0.154 0.4 0.205";
+        if (portName == "output_4")
+            socket = "-0.233 0.4 0.205";
+        return ModelToWorld(socket);
     }
 
     bool LFPG_IsSource()

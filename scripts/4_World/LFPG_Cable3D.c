@@ -3,15 +3,20 @@
 // =========================================================
 // LF_PowerGrid - 3D cable backend (client only)
 //
-// One client-local LFPG_CableSegment (HouseNoDestruct, model
-// lfpg_cable_segment.p3d: 1 m tube with flat end caps on +Z, centred, radius 0.01,
-// no geometry LOD) per post-sag sub-segment built by LFPG_CableRenderer
-// (LFPG_CableParticle). Placed with SetTransform: basis =
-// (aside * thickness, up * thickness, dir * length), origin = midpoint.
+// One client-local object per post-sag sub-segment built by LFPG_CableRenderer
+// (LFPG_CableParticle). Its model is a tube on +Z with round ends, radius 0.006 m,
+// no geometry LOD, in ten lengths (lfpg_cable_006.p3d to _400.p3d: centimetres
+// between the centres of both ends). Placed with SetTransform: origin = midpoint,
+// +Z = direction, and the nearest length stretched to fit.
+// Both ends are centred on the points of the cable, so two pieces that meet there
+// share one ball as wide as the cable: the joint is round at any angle and
+// nothing sticks out of it. In the models that ball is a fifth short, because the
+// stretch (up to 26 %) lengthens it too. They have one visual LOD, so that long
+// and short pieces of a cable never get a different one side by side.
 // Colour by state through hiddenSelections "camo" (model.cfg sections[]).
 //
 // The renderer keeps its whole data pipeline (sync, decode, retry, cull,
-// sag, 512 sub-segment budget); only the output changes. Object work is
+// sag, LFPG_MAX_RENDERED_SEGS_3D); only the output changes. Object work is
 // spread over frames (LFPG_C3D_WORK_PER_FRAME) with a bounded retry.
 //
 // Mode lives in $profile:LF_PowerGrid/LF_Cables3D.json ("Mode": 1 = 3D,
@@ -29,13 +34,10 @@ static const int    LFPG_C3D_LOOK_IDLE        = 2;
 static const int    LFPG_C3D_LOOK_POWERED     = 3;
 static const int    LFPG_C3D_LOOK_CRITICAL    = 4;
 static const int    LFPG_C3D_WORK_PER_FRAME   = 48;    // object creations / recolours per frame
-static const int    LFPG_C3D_MAX_LIVE         = 600;   // one per sub-segment, renderer cap is 512
+static const int    LFPG_C3D_MAX_LIVE         = 1600;  // one per sub-segment, renderer cap is 1536
 static const int    LFPG_C3D_MAX_TRIES        = 3;
-static const int    LFPG_C3D_QUEUE_PURGE_MIN  = 1200;  // twice LFPG_C3D_MAX_LIVE
-static const float  LFPG_C3D_THICKNESS        = 0.6;   // model radius 0.01 m -> 0.6 cm
-static const float  LFPG_C3D_OVERLAP_M        = 0.01;  // added at each end, hides joints
+static const int    LFPG_C3D_QUEUE_PURGE_MIN  = 3200;  // twice LFPG_C3D_MAX_LIVE
 static const float  LFPG_C3D_DEBUG_PERIOD_S   = 10.0;
-static const string LFPG_C3D_CLASS            = "LFPG_CableSegment";
 static const string LFPG_C3D_TEX_DARK         = "#(argb,8,8,3)color(0.05,0.05,0.05,1.0,CO)";
 static const string LFPG_C3D_TEX_IDLE         = "#(argb,8,8,3)color(0.48,0.50,0.53,1.0,CO)";
 static const string LFPG_C3D_TEX_POWERED      = "#(argb,8,8,3)color(0.18,0.61,0.35,1.0,CO)";
@@ -57,6 +59,7 @@ class LFPG_Cable3D
 	protected static ref array<ref LFPG_CableParticle> s_Queue;
 	protected static bool s_ToolHeld;
 	protected static bool s_LookDirty;
+	protected static bool s_RetryFailed;
 	protected static int s_Live;
 	protected static int s_Created;
 	protected static int s_Released;
@@ -178,7 +181,8 @@ class LFPG_Cable3D
 		return LFPG_C3D_LOOK_IDLE;
 	}
 
-	// Called by LFPG_CableRenderer.Refresh3DLook for every live sub-segment.
+	// Called by LFPG_CableRenderer.Refresh3DLook for the sub-segments of every
+	// wire whose look changed, and for all of them after one gave up.
 	// A particle holds at most one queue entry (m_Cable3DQueued); a new wanted
 	// look for a particle already queued only updates what that entry applies.
 	// A particle that gave up after LFPG_C3D_MAX_TRIES has no entry and an
@@ -271,8 +275,10 @@ class LFPG_Cable3D
 
 		if (s_LookDirty && renderer)
 		{
+			bool retryFailed = s_RetryFailed;
 			s_LookDirty = false;
-			renderer.Refresh3DLook(s_ToolHeld);
+			s_RetryFailed = false;
+			renderer.Refresh3DLook(s_ToolHeld, retryFailed);
 		}
 
 		// Entries of particles destroyed while queued stay until the front
@@ -303,9 +309,14 @@ class LFPG_Cable3D
 					{
 						p.m_Cable3DTries = p.m_Cable3DTries + 1;
 						if (p.m_Cable3DTries < LFPG_C3D_MAX_TRIES)
+						{
 							requeue = true;
+						}
 						else
+						{
 							s_GaveUp = s_GaveUp + 1;
+							s_RetryFailed = true;
+						}
 					}
 				}
 			}
@@ -356,6 +367,7 @@ class LFPG_Cable3D
 		s_PurgeAt = LFPG_C3D_QUEUE_PURGE_MIN;
 		s_ToolHeld = false;
 		s_LookDirty = false;
+		s_RetryFailed = false;
 		s_DebugAccS = 0.0;
 		s_Settings = null;
 	}
@@ -415,6 +427,60 @@ class LFPG_Cable3D
 		return true;
 	}
 
+	// Class whose model is nearest to len, and the length of that model. Each one
+	// is 1.6 times the previous, so from 5 cm to 5 m none is stretched by more than
+	// 26 %, which is what the round ends of the models allow for.
+	protected static string ClassFor(float len, out float modelLen)
+	{
+		if (len < 0.0794)
+		{
+			modelLen = 0.063;
+			return "LFPG_CableSegment_006";
+		}
+		if (len < 0.1265)
+		{
+			modelLen = 0.1;
+			return "LFPG_CableSegment_010";
+		}
+		if (len < 0.2)
+		{
+			modelLen = 0.16;
+			return "LFPG_CableSegment_016";
+		}
+		if (len < 0.3162)
+		{
+			modelLen = 0.25;
+			return "LFPG_CableSegment_025";
+		}
+		if (len < 0.502)
+		{
+			modelLen = 0.4;
+			return "LFPG_CableSegment_040";
+		}
+		if (len < 0.7937)
+		{
+			modelLen = 0.63;
+			return "LFPG_CableSegment_063";
+		}
+		if (len < 1.2649)
+		{
+			modelLen = 1.0;
+			return "LFPG_CableSegment_100";
+		}
+		if (len < 2.0)
+		{
+			modelLen = 1.6;
+			return "LFPG_CableSegment_160";
+		}
+		if (len < 3.1623)
+		{
+			modelLen = 2.5;
+			return "LFPG_CableSegment_250";
+		}
+		modelLen = 4.0;
+		return "LFPG_CableSegment_400";
+	}
+
 	protected static Object SpawnSegment(vector a, vector b)
 	{
 		vector d = b - a;
@@ -428,24 +494,24 @@ class LFPG_Cable3D
 			up = "1 0 0";
 
 		// Rows: aside, up, dir (enmath3d.c DirectionAndUpMatrix). The scaled
-		// basis stretches the 1 m model along the sub-segment only.
+		// basis stretches the model along the sub-segment only.
+		float modelLen;
+		string segClass = ClassFor(len, modelLen);
+		float stretch = len / modelLen;
 		vector mat[4];
 		Math3D.DirectionAndUpMatrix(dir, up, mat);
-		float stretch = len + 2.0 * LFPG_C3D_OVERLAP_M;
-		mat[0] = mat[0] * LFPG_C3D_THICKNESS;
-		mat[1] = mat[1] * LFPG_C3D_THICKNESS;
 		mat[2] = mat[2] * stretch;
 		vector half = dir * (len * 0.5);
 		mat[3] = a + half;
 
-		Object o = g_Game.CreateObjectEx(LFPG_C3D_CLASS, mat[3], ECE_LOCAL);
+		Object o = g_Game.CreateObjectEx(segClass, mat[3], ECE_LOCAL);
 		if (!o)
 		{
 			s_Failed = s_Failed + 1;
 			if (s_Failed == 1)
 			{
 				string failMsg = "[Cable3D] CreateObjectEx returned null for ";
-				failMsg = failMsg + LFPG_C3D_CLASS;
+				failMsg = failMsg + segClass;
 				LFPG_Util.Warn(failMsg);
 			}
 			return null;

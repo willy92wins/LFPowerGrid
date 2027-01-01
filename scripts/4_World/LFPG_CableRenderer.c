@@ -130,6 +130,8 @@ class LFPG_WireSegmentInfo
 
     int cableState;
 
+    int look3D = -1;     // look last asked for all its 3D pieces (LFPG_C3D_LOOK_*)
+
     int wireIndex;
 
     ref array<vector> cachedJoints;
@@ -907,22 +909,26 @@ class LFPG_CableRenderer
             ownerIds.Insert(m_ByOwnerId.GetKey(i));
         }
 
+        // All out before the first one goes in: 2D has a smaller segment cap than 3D.
         int k;
         for (k = 0; k < ownerIds.Count(); k = k + 1)
         {
-            string ownerId = ownerIds[k];
-            DestroyOwnerLines(ownerId);
-            ClearOwnerRetries(ownerId);
-            BuildOwnerWires(ownerId);
+            DestroyOwnerLines(ownerIds[k]);
+            ClearOwnerRetries(ownerIds[k]);
+        }
+        for (k = 0; k < ownerIds.Count(); k = k + 1)
+        {
+            BuildOwnerWires(ownerIds[k]);
         }
 
         string fgrMsg = "[CableRenderer] ForceGlobalRefresh: rebuilt " + ownerIds.Count().ToString() + " owners, totalSegs=" + m_TotalSegCount.ToString();
         LFPG_Util.Info(fgrMsg);
     }
 
-    // 3D backend: recomputes the wanted look of every live sub-segment and
-    // lets LFPG_Cable3D queue the ones that changed. Called from LFPG_Cable3D.Tick.
-    void Refresh3DLook(bool toolHeld)
+    // 3D backend: recomputes the wanted look of every wire and hands the pieces of
+    // those that changed to LFPG_Cable3D. retryFailed goes through all of them, for
+    // the pieces that could not be created. Called from LFPG_Cable3D.Tick.
+    void Refresh3DLook(bool toolHeld, bool retryFailed)
     {
         bool visible3d = true;
         if (s_ServerHideCablesNoReel && !toolHeld)
@@ -936,6 +942,9 @@ class LFPG_CableRenderer
             if (!r3Info || !r3Info.segments)
                 continue;
             int r3Look = LFPG_Cable3D.LookFor(r3Info.cableState, toolHeld, visible3d);
+            if (r3Info.look3D == r3Look && !retryFailed)
+                continue;
+            r3Info.look3D = r3Look;
             for (r3s = 0; r3s < r3Info.segments.Count(); r3s = r3s + 1)
             {
                 LFPG_Cable3D.Want(r3Info.segments[r3s], r3Look);
@@ -2135,19 +2144,15 @@ class LFPG_CableRenderer
 		string srcPort = wd.m_SourcePort;
 		if (srcPort == "")
 			srcPort = "output_1";
-		a = LFPG_WorldUtil.ClampAboveSurface(LFPG_DeviceAPI.GetPortWorldPos(ownerObj, srcPort));
-		b = LFPG_WorldUtil.ClampAboveSurface(LFPG_DeviceAPI.GetPortWorldPos(targetObj, wd.m_TargetPort));
+		a = LFPG_WorldUtil.ClampAboveSurface(LFPG_DeviceAPI.GetPortWorldPos(ownerObj, srcPort), LFPG_PORT_CLAMP_M);
+		b = LFPG_WorldUtil.ClampAboveSurface(LFPG_DeviceAPI.GetPortWorldPos(targetObj, wd.m_TargetPort), LFPG_PORT_CLAMP_M);
 		m_TempPoints.Clear();
 		m_TempPoints.Insert(a);
-		if (wd.m_Waypoints && wd.m_Waypoints.Count() > 0)
+		if (wd.m_Waypoints)
 		{
 			int j;
 			for (j = 0; j < wd.m_Waypoints.Count(); j = j + 1)
 				m_TempPoints.Insert(LFPG_WorldUtil.ClampAboveSurface(wd.m_Waypoints[j], LFPG_SURFACE_CLAMP_M));
-		}
-		else
-		{
-			m_TempPoints.Insert(LFPG_WorldUtil.AutoMidpointAboveTerrain(a, b));
 		}
 		m_TempPoints.Insert(b);
 	}
@@ -2197,7 +2202,8 @@ class LFPG_CableRenderer
                 float cdist = vector.Distance(pts[ci - 1], pts[ci]);
                 if (cdist < 0.05)
                 {
-                    pts.Remove(ci);
+                    // Ordered: Remove() would put port B in this place.
+                    pts.RemoveOrdered(ci);
                     // don't increment - check new element at same index
                 }
                 else
@@ -2205,6 +2211,9 @@ class LFPG_CableRenderer
                     ci = ci + 1;
                 }
             }
+            // ci is now port B: a waypoint on its connector goes too.
+            if (ci > 1 && vector.Distance(pts[ci - 1], pts[ci]) < 0.05)
+                pts.RemoveOrdered(ci - 1);
         }
 
         if (pts.Count() < 2)
@@ -2214,7 +2223,8 @@ class LFPG_CableRenderer
 			return false;
         }
 
-        ApplyCatenaria(pts);
+        bool direct = (!waypoints || waypoints.Count() == 0);
+        ApplyCatenaria(pts, direct);
 
         if (m_SagPoints.Count() < 2)
         {
@@ -4163,46 +4173,60 @@ class LFPG_CableRenderer
         return segLen * sagFactor;
     }
 
-    // Apply sag to [portA, waypoints..., portB], writing interpolated points to m_SagPoints.
-    protected void ApplyCatenaria(array<vector> rawPts)
+    // Adds to points the curve that hangs from a to b: b included, a not. The wiring
+    // preview uses it too, so a cable ends up where the preview drew it.
+    // direct: cable without waypoints. It hangs half as deep, because its ends are
+    // connectors, often close to a floor.
+    static void AppendSpan(vector a, vector b, bool direct, array<vector> points)
+    {
+        vector along = b - a;
+        float spanLen = along.Length();
+        int pieces = GetAdaptiveSubs(spanLen) + 1;
+        if (pieces > 1 && LFPG_Cable3D.Is3D())
+            pieces = pieces * 3;
+
+        float sagAmount = 0.0;
+        float across = Math.Sqrt(along[0] * along[0] + along[2] * along[2]);
+        if (across < spanLen * LFPG_SAG_UPRIGHT_RATIO)
+        {
+            int cuts = Math.Floor(spanLen / LFPG_UPRIGHT_PIECE_M);
+            pieces = cuts + 1;
+        }
+        else if (direct)
+        {
+            sagAmount = GetSagAmount(spanLen * 0.5);
+        }
+        else
+        {
+            sagAmount = GetSagAmount(spanLen);
+        }
+
+        int i;
+        for (i = 1; i < pieces; i = i + 1)
+        {
+            float t = i / (pieces * 1.0);
+            vector p = a + along * t;
+            float sag = sagAmount * 4.0 * t * (1.0 - t);
+            p[1] = p[1] - sag;
+            points.Insert(LFPG_WorldUtil.ClampAboveSurface(p, LFPG_SURFACE_CLAMP_M));
+        }
+        points.Insert(b);
+    }
+
+    // Curve of the whole cable [portA, waypoints..., portB], written to m_SagPoints.
+    protected void ApplyCatenaria(array<vector> rawPts, bool direct)
     {
         m_SagPoints.Clear();
 
         if (!rawPts || rawPts.Count() < 2)
             return;
 
-        int rawCount = rawPts.Count();
         m_SagPoints.Insert(rawPts[0]);
 
         int seg;
-        for (seg = 0; seg < rawCount - 1; seg = seg + 1)
+        for (seg = 0; seg < rawPts.Count() - 1; seg = seg + 1)
         {
-            vector segA = rawPts[seg];
-            vector segB = rawPts[seg + 1];
-            float segLen = vector.Distance(segA, segB);
-
-            int subs = GetAdaptiveSubs(segLen);
-
-            if (subs > 0)
-            {
-                float sagAmount = GetSagAmount(segLen);
-
-                int sub;
-                for (sub = 1; sub <= subs; sub = sub + 1)
-                {
-                    float t = sub / (subs + 1.0);
-                    vector lerp = segA + (segB - segA) * t;
-                    float sag = sagAmount * 4.0 * t * (1.0 - t);
-                    lerp[1] = lerp[1] - sag;
-
-                    // Clamp sag point above terrain surface
-                    lerp = LFPG_WorldUtil.ClampAboveSurface(lerp, LFPG_SURFACE_CLAMP_M);
-
-                    m_SagPoints.Insert(lerp);
-                }
-            }
-
-            m_SagPoints.Insert(segB);
+            AppendSpan(rawPts[seg], rawPts[seg + 1], direct, m_SagPoints);
         }
     }
 
@@ -4220,6 +4244,13 @@ class LFPG_CableRenderer
 		m_DrawOrderDirty = true;
 	}
 
+	protected int GetSegCap()
+	{
+		if (LFPG_Cable3D.Is3D())
+			return LFPG_MAX_RENDERED_SEGS_3D;
+		return LFPG_MAX_RENDERED_SEGS;
+	}
+
 	// Under pressure, release invisible geometry first, then farther wires.
 	// Empty metadata entries reserve no live segments.
 	protected bool ReserveWireSegments(string wireKey, array<vector> points, vector posA, vector posB)
@@ -4228,7 +4259,8 @@ class LFPG_CableRenderer
 		if (!player || !points || points.Count() < 2)
 			return false;
 		int required = points.Count() - 1;
-		if (required > LFPG_MAX_RENDERED_SEGS)
+		int segCap = GetSegCap();
+		if (required > segCap)
 			return false;
 		vector playerPos = player.GetPosition();
 		vector center = "0 0 0";
@@ -4252,7 +4284,7 @@ class LFPG_CableRenderer
 			return false;
 		if (m_WireSegments.Find(wireKey, previous) && previous && previous.segments)
 			previousCount = previous.segments.Count();
-		if (m_TotalSegCount - previousCount + required <= LFPG_MAX_RENDERED_SEGS)
+		if (m_TotalSegCount - previousCount + required <= segCap)
 			return true;
 
 		// Preflight avoids eviction when nearer residents still leave no room.
@@ -4265,10 +4297,10 @@ class LFPG_CableRenderer
 			if (!resident.visible || residentDist > candidateDist)
 				reclaimable = reclaimable + resident.segments.Count();
 		}
-		if (m_TotalSegCount - previousCount + required - reclaimable > LFPG_MAX_RENDERED_SEGS)
+		if (m_TotalSegCount - previousCount + required - reclaimable > segCap)
 			return false;
 
-		while (m_TotalSegCount - previousCount + required > LFPG_MAX_RENDERED_SEGS)
+		while (m_TotalSegCount - previousCount + required > segCap)
 		{
 			victim = null;
 			farthestDist = candidateDist;

@@ -2612,9 +2612,10 @@ class CfgVehicles
 
     // =========================================================
     // 3D cable segment (client-local only, created by LFPG_Cable3D.c
-    // with ECE_LOCAL). One per post-sag cable sub-segment. Model: 1 m
-    // tube with flat end caps on +Z, centred, radius 0.01, no geometry LOD; all faces
-    // in "camo" (needs model.cfg sections[]). Not in CfgPatches units[].
+    // with ECE_LOCAL). One per post-sag cable sub-segment: the classes
+    // LFPG_CableSegment_<cm>, a tube on +Z with round ends, radius 0.006,
+    // in ten lengths, no geometry LOD; all faces in "camo" (needs
+    // model.cfg sections[]). Not in CfgPatches units[].
     // =========================================================
     class LFPG_CableSegment : HouseNoDestruct
     {
@@ -2623,6 +2624,46 @@ class CfgVehicles
         model = "\LFPowerGrid\data\cable3d\lfpg_cable_segment.p3d";
         hiddenSelections[] = {"camo"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.05,0.05,0.05,1.0,CO)"};
+    };
+    class LFPG_CableSegment_006 : LFPG_CableSegment
+    {
+        model = "\LFPowerGrid\data\cable3d\lfpg_cable_006.p3d";
+    };
+    class LFPG_CableSegment_010 : LFPG_CableSegment
+    {
+        model = "\LFPowerGrid\data\cable3d\lfpg_cable_010.p3d";
+    };
+    class LFPG_CableSegment_016 : LFPG_CableSegment
+    {
+        model = "\LFPowerGrid\data\cable3d\lfpg_cable_016.p3d";
+    };
+    class LFPG_CableSegment_025 : LFPG_CableSegment
+    {
+        model = "\LFPowerGrid\data\cable3d\lfpg_cable_025.p3d";
+    };
+    class LFPG_CableSegment_040 : LFPG_CableSegment
+    {
+        model = "\LFPowerGrid\data\cable3d\lfpg_cable_040.p3d";
+    };
+    class LFPG_CableSegment_063 : LFPG_CableSegment
+    {
+        model = "\LFPowerGrid\data\cable3d\lfpg_cable_063.p3d";
+    };
+    class LFPG_CableSegment_100 : LFPG_CableSegment
+    {
+        model = "\LFPowerGrid\data\cable3d\lfpg_cable_100.p3d";
+    };
+    class LFPG_CableSegment_160 : LFPG_CableSegment
+    {
+        model = "\LFPowerGrid\data\cable3d\lfpg_cable_160.p3d";
+    };
+    class LFPG_CableSegment_250 : LFPG_CableSegment
+    {
+        model = "\LFPowerGrid\data\cable3d\lfpg_cable_250.p3d";
+    };
+    class LFPG_CableSegment_400 : LFPG_CableSegment
+    {
+        model = "\LFPowerGrid\data\cable3d\lfpg_cable_400.p3d";
     };
 };
 
