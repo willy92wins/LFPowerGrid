@@ -2664,11 +2664,20 @@ class CfgVehicles
 class CfgNonAIVehicles
 {
     class ProxyAttachment;
+    // One class and one proxy per slot, like DirectCookingD below. With a single class for
+    // both slots the game drew no battery on the adapter.
     class Proxyproxy_battery : ProxyAttachment
     {
         scope = 2;
-        inventorySlot[] = {"CarBattery", "TruckBattery"};
+        inventorySlot[] = {"CarBattery"};
         model = "\LFPowerGrid\data\battery_adapter\proxy_battery.p3d";
+    };
+
+    class Proxyproxy_battery_truck : ProxyAttachment
+    {
+        scope = 2;
+        inventorySlot[] = {"TruckBattery"};
+        model = "\LFPowerGrid\data\battery_adapter\proxy_battery_truck.p3d";
     };
 
     class Proxy_battery_adapter : ProxyAttachment
