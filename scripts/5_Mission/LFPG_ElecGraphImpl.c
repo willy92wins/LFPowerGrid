@@ -2355,17 +2355,22 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         m_CurrentEpoch = m_CurrentEpoch + 1;
 
         int processed = 0;
+        int inspected = 0;
+        int scanBudget = nodeBudget + nodeBudget;
 
         while (m_DirtyQueueHead < m_DirtyQueue.Count())
         {
             resolvedEnt = null;
             if (processed >= nodeBudget)
                 break;
+            if (inspected >= scanBudget)
+                break;
             if (m_EdgesVisitedThisEpoch >= edgeBudget)
                 break;
 
             string nodeId = m_DirtyQueue[m_DirtyQueueHead];
             m_DirtyQueueHead = m_DirtyQueueHead + 1;
+            inspected = inspected + 1;
 
             ref LFPG_ElecNode node;
             if (!m_Nodes.Find(nodeId, node) || !node)
