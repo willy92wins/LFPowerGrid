@@ -689,6 +689,10 @@ class LFPG_Intercom : LFPG_DeviceBase
                     if (!edge)
                         continue;
 
+                    // A disabled edge (memory cell output that is off) keeps its last allocation.
+                    if ((edge.m_Flags & LFPG_EDGE_ENABLED) == 0)
+                        continue;
+
                     if (edge.m_TargetPort == "input_toggle")
                     {
                         togglePower = togglePower + edge.m_AllocatedPower;

@@ -2680,9 +2680,12 @@ class LFPG_RPCServerHandlerImpl
                     entry.m_LocalPort = oEdge.m_SourcePort;
                     entry.m_RemoteTypeName = ResolveTypeName(oEdge.m_TargetNodeId);
 
+                    // A disabled edge (memory cell output that is off) keeps its last allocation.
+                    if ((oEdge.m_Flags & LFPG_EDGE_ENABLED) != 0)
+                        entry.m_AllocatedPower = oEdge.m_AllocatedPower;
+
                     // v1.0: Binary edge state for inspector
-                    entry.m_AllocatedPower = oEdge.m_AllocatedPower;
-                    if (oEdge.m_AllocatedPower < LFPG_PROPAGATION_EPSILON && oEdge.m_Demand > LFPG_PROPAGATION_EPSILON)
+                    if (entry.m_AllocatedPower < LFPG_PROPAGATION_EPSILON && oEdge.m_Demand > LFPG_PROPAGATION_EPSILON)
                     {
                         entry.m_EdgeState = 2;
                     }
@@ -2711,9 +2714,12 @@ class LFPG_RPCServerHandlerImpl
                     entry.m_LocalPort = iEdge.m_TargetPort;
                     entry.m_RemoteTypeName = ResolveTypeName(iEdge.m_SourceNodeId);
 
+                    // A disabled edge (memory cell output that is off) keeps its last allocation.
+                    if ((iEdge.m_Flags & LFPG_EDGE_ENABLED) != 0)
+                        entry.m_AllocatedPower = iEdge.m_AllocatedPower;
+
                     // v1.0: Binary edge state for inspector
-                    entry.m_AllocatedPower = iEdge.m_AllocatedPower;
-                    if (iEdge.m_AllocatedPower < LFPG_PROPAGATION_EPSILON && iEdge.m_Demand > LFPG_PROPAGATION_EPSILON)
+                    if (entry.m_AllocatedPower < LFPG_PROPAGATION_EPSILON && iEdge.m_Demand > LFPG_PROPAGATION_EPSILON)
                     {
                         entry.m_EdgeState = 2;
                     }
