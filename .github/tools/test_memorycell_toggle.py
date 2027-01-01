@@ -201,7 +201,7 @@ class Harness:
         self.env["LFPG_MCellApplyDue"] = lambda nowMs: self.env["_apply"](self.cell, nowMs)
         self.env["LFPG_MCellCommitPower"] = lambda: self.env["_commit_p"](self.cell)
         self.env["LFPG_MCellCommitToggle"] = lambda: self.env["_commit_t"](self.cell)
-        self.env["LFPG_MCellSettle"] = lambda: self.env["_settle"](self.cell)
+        self.env["LFPG_MCellSettle"] = lambda dueMs: self.env["_settle"](self.cell, dueMs)
         self.env["LFPG_SetPowered"] = lambda powered: self.env["_setpowered"](self.cell, powered)
 
         def compile_into(name, extra, key):
@@ -213,7 +213,7 @@ class Harness:
         compile_into("LFPG_MCellCommitToggle", [], "_commit_t")
         compile_into("LFPG_MCellApplyDue", ["nowMs"], "_apply")
         compile_into("LFPG_SetPowered", ["powered"], "_setpowered")
-        compile_into("LFPG_MCellSettle", [], "_settle")
+        compile_into("LFPG_MCellSettle", ["dueMs"], "_settle")
         compile_into("LFPG_MCellPowerSettleTimer", [], "_power_timer")
         compile_into("LFPG_MCellToggleSettleTimer", [], "_toggle_timer")
         compile_into("LFPG_OnStoreLoadDevice", ["ctx", "deviceVer"], "_load")
