@@ -545,6 +545,9 @@ class LFPG_DeviceInspector
             boolA = LFPG_DeviceAPI.GetPowered(device);
             if (deviceType == LFPG_DeviceType.PASSTHROUGH)
             {
+                // Power reaches a switched-off switch, but it transmits nothing.
+                if (!LFPG_DeviceAPI.IsGateOpen(device))
+                    boolA = false;
                 floatF = LFPG_DeviceAPI.GetCapacity(device);
             }
             if (deviceType == LFPG_DeviceType.CONSUMER || deviceType == LFPG_DeviceType.CAMERA || deviceType == LFPG_DeviceType.PASSTHROUGH)

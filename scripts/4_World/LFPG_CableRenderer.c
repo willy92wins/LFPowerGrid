@@ -117,7 +117,6 @@ class LFPG_OwnerWireState
 class LFPG_WireSegmentInfo
 {
     ref array<ref LFPG_CableParticle> segments;
-    bool powered;
     bool visible;        // distance-based (CullTick)
 
     vector cachedPosA;
@@ -1085,16 +1084,7 @@ class LFPG_CableRenderer
         {
             // LFPG device: use GetSourceOn exclusively.
             // This includes sparkplug validation and health checks.
-            if (!LFPG_DeviceAPI.GetSourceOn(ownerObj))
-                return false;
-
-            // GetSourceOn only says that power reaches the device. A closed
-            // gate (switch off, idle sensor, battery output off...) does not
-            // let it out, so nothing runs along this cable.
-            if (LFPG_DeviceAPI.IsGateCapable(ownerObj) && !LFPG_DeviceAPI.IsGateOpen(ownerObj))
-                return false;
-
-            return true;
+            return LFPG_DeviceAPI.GetSourceOn(ownerObj);
         }
 
         // Non-LFPG (vanilla) device: use CompEM as source of truth
@@ -1105,6 +1095,23 @@ class LFPG_CableRenderer
         }
 
         return false;
+    }
+
+    // State of one cable. The owner having power is not enough: nothing runs
+    // along a cable whose output is off (switch off, idle sensor, the unused
+    // output of a memory cell...).
+    protected int GetWireState(LFPG_OwnerWireState st, EntityAI ownerObj, LFPG_WireData wd)
+    {
+        if (!st.lastPowered && !st.lastOverloaded)
+            return LFPG_CableState.IDLE;
+
+        if (wd && !LFPG_DeviceAPI.IsOutputOn(ownerObj, wd.m_SourcePort))
+            return LFPG_CableState.IDLE;
+
+        if (st.lastOverloaded)
+            return LFPG_CableState.CRITICAL_LOAD;
+
+        return LFPG_CableState.POWERED;
     }
 
     // ===========================
@@ -1366,21 +1373,7 @@ class LFPG_CableRenderer
                 LFPG_WireSegmentInfo nvcInfo;
                 if (m_WireSegments.Find(nvcKey, nvcInfo) && nvcInfo)
                 {
-                    // v1.0: Binary overload — all wires same state.
-                    if (st.lastOverloaded)
-                    {
-                        nvcInfo.cableState = LFPG_CableState.CRITICAL_LOAD;
-                    }
-                    else if (st.lastPowered)
-                    {
-                        nvcInfo.cableState = LFPG_CableState.POWERED;
-                    }
-                    else
-                    {
-                        nvcInfo.cableState = LFPG_CableState.IDLE;
-                    }
-
-                    nvcInfo.powered = st.lastPowered;
+                    nvcInfo.cableState = GetWireState(st, ownerObj, st.wires[nvcWi]);
                 }
             }
         }
@@ -2140,7 +2133,7 @@ class LFPG_CableRenderer
 			vector b;
 			PrepareWirePoints(wd, ownerObj, targetObj, a, b);
 
-			if (!BuildWire(wireKey, m_TempPoints, st.lastPowered, a, b, wd.m_Waypoints, w))
+			if (!BuildWire(wireKey, m_TempPoints, GetWireState(st, ownerObj, wd), a, b, wd.m_Waypoints, w))
 			{
 				AddRetry(ownerDeviceId, w, LFPG_RetryReason.BUDGET);
 				bldTelRnd.m_WiresBudget = bldTelRnd.m_WiresBudget + 1;
@@ -2189,7 +2182,7 @@ class LFPG_CableRenderer
     // v0.7.9: sagSubs removed — ApplyCatenaria is now self-contained.
     // waypoints: user-placed waypoints (for joint rendering at LOD close).
     // wireIdx: index of this wire in the owner's wire array (for overload mask).
-	protected bool BuildWire(string wireKey, array<vector> pts, bool powered, vector posA, vector posB, array<vector> waypoints, int wireIdx)
+	protected bool BuildWire(string wireKey, array<vector> pts, int wireState, vector posA, vector posB, array<vector> waypoints, int wireIdx)
 	{
 
         if (pts.Count() < 2)
@@ -2248,7 +2241,7 @@ class LFPG_CableRenderer
 		DestroyWire(wireKey);
 
 		LFPG_WireSegmentInfo info = new LFPG_WireSegmentInfo();
-        info.powered = powered;
+        info.cableState = wireState;
         info.cachedPosA = posA;
         info.cachedPosB = posB;
 
@@ -2314,16 +2307,6 @@ class LFPG_CableRenderer
 
 		// Samples need both the built segments and the clamped waypoint joints.
 		info.BuildOccSamples();
-
-        // v0.7.8: set initial cable state
-        if (powered)
-        {
-            info.cableState = LFPG_CableState.POWERED;
-        }
-        else
-        {
-            info.cableState = LFPG_CableState.IDLE;
-        }
 
         // Wire index: used for occlusion stagger group and wire key
         info.wireIndex = wireIdx;
@@ -2568,22 +2551,7 @@ class LFPG_CableRenderer
 				else if (info.segments.Count() == 0)
 					AddRetry(st.ownerDeviceId, w, LFPG_RetryReason.BUDGET);
 
-                // Update powered flag
-                info.powered = st.lastPowered;
-
-                // v1.0: Binary overload — all wires same state.
-                if (st.lastOverloaded)
-                {
-                    info.cableState = LFPG_CableState.CRITICAL_LOAD;
-                }
-                else if (st.lastPowered)
-                {
-                    info.cableState = LFPG_CableState.POWERED;
-                }
-                else
-                {
-                    info.cableState = LFPG_CableState.IDLE;
-                }
+                info.cableState = GetWireState(st, ownerObj, st.wires[w]);
             }
         }
 
@@ -4033,7 +4001,7 @@ class LFPG_CableRenderer
 			st.lastLoadRatio = LFPG_DeviceAPI.GetLoadRatio(ownerObj);
 			st.lastOverloaded = LFPG_DeviceAPI.GetOverloaded(ownerObj);
 			buildsLeft = buildsLeft - 1;
-			if (!BuildWire(wireKey, m_TempPoints, st.lastPowered, a, b, wd.m_Waypoints, entry.wireIndex))
+			if (!BuildWire(wireKey, m_TempPoints, GetWireState(st, ownerObj, wd), a, b, wd.m_Waypoints, entry.wireIndex))
 			{
 				entry.reason = LFPG_RetryReason.BUDGET;
 				retTelRnd.m_WiresBudget = retTelRnd.m_WiresBudget + 1;

@@ -427,6 +427,16 @@ class LFPG_MemoryCell : LFPG_WireOwnerBase
         #endif
     }
 
+    // Same routing, for the cable colours on the client.
+    override bool LFPG_IsOutputOn(string portName)
+    {
+        if (portName == "output_0")
+            return m_CellActive;
+        if (portName == "output_1")
+            return !m_CellActive;
+        return true;
+    }
+
     protected void LFPG_DeferredRouting()
     {
         #ifdef SERVER
