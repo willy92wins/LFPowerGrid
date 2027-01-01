@@ -1085,7 +1085,16 @@ class LFPG_CableRenderer
         {
             // LFPG device: use GetSourceOn exclusively.
             // This includes sparkplug validation and health checks.
-            return LFPG_DeviceAPI.GetSourceOn(ownerObj);
+            if (!LFPG_DeviceAPI.GetSourceOn(ownerObj))
+                return false;
+
+            // GetSourceOn only says that power reaches the device. A closed
+            // gate (switch off, idle sensor, battery output off...) does not
+            // let it out, so nothing runs along this cable.
+            if (LFPG_DeviceAPI.IsGateCapable(ownerObj) && !LFPG_DeviceAPI.IsGateOpen(ownerObj))
+                return false;
+
+            return true;
         }
 
         // Non-LFPG (vanilla) device: use CompEM as source of truth
