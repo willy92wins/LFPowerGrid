@@ -333,7 +333,7 @@ class CfgVehicles
         isDeployable = 0;
         hiddenSelections[] = {"light_emit"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\ceiling_light\lf_ceiling_light.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\ceiling_light\lf_ceiling_light.rvmat"};
     };
 
     // ---- WallLamp Kit (holdable, deployable on wall or floor) ----
@@ -367,7 +367,7 @@ class CfgVehicles
         isDeployable = 0;
         hiddenSelections[] = {"light_emit"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\wall_lamp\lf_wall_lamp.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\wall_lamp\lf_wall_lamp.rvmat"};
     };
 
     // =========================================================
@@ -524,7 +524,7 @@ class CfgVehicles
         isDeployable = 0;
         hiddenSelections[] = { "cam_led" };
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = { "\LFPowerGrid\data\cctv\lf_camera_led_off.rvmat" };
+        hiddenSelectionsMaterials[] = { "LFPowerGrid\data\cctv\lf_camera_led_off.rvmat" };
     };
 
     // ---- Monitor Kit (holdable, deployable) ----
@@ -560,7 +560,7 @@ class CfgVehicles
         isDeployable = 0;
         hiddenSelections[] = {"screen"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\cctv\MonitorLF_co.paa"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\cctv\lf_monitor_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\cctv\lf_monitor_off.rvmat"};
     };
 
     // =========================================================
@@ -584,7 +584,7 @@ class CfgVehicles
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"camo", "switch"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1.rvmat", "\LFPowerGrid\data\switch_v1\data\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\switch_v1\data\switch_v1.rvmat", "LFPowerGrid\data\switch_v1\data\led_off.rvmat"};
     };
 
     // ---- PushButton (placed device, PASSTHROUGH 1 IN + 1 OUT) ----
@@ -606,7 +606,7 @@ class CfgVehicles
 
         hiddenSelections[] = {"camo", "sin_uso", "light_led"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1.rvmat", "\LFPowerGrid\data\switch_v1\data\led_off.rvmat", "\LFPowerGrid\data\switch_v1\data\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\switch_v1\data\switch_v1.rvmat", "LFPowerGrid\data\switch_v1\data\led_off.rvmat", "LFPowerGrid\data\switch_v1\data\led_off.rvmat"};
 
         class AnimationSources
         {
@@ -664,7 +664,7 @@ class CfgVehicles
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"camo"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v2\data\switch_v2_co.paa"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v2\data\switch_v2.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\switch_v2\data\switch_v2.rvmat"};
     };
 
     // ---- SwitchV2 (placed device, PASSTHROUGH 1 IN + 1 OUT) ----
@@ -686,7 +686,7 @@ class CfgVehicles
 
         hiddenSelections[] = {"camo", "light_led"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v2\data\switch_v2_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v2\data\switch_v2.rvmat", "\LFPowerGrid\data\switch_v2\data\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\switch_v2\data\switch_v2.rvmat", "LFPowerGrid\data\switch_v2\data\led_off.rvmat"};
 
         class AnimationSources
         {
@@ -737,7 +737,7 @@ class CfgVehicles
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"camo", "camoswitch"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v1_remote\data\switch_v1_remote.rvmat", "\LFPowerGrid\data\switch_v1_remote\data\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\switch_v1_remote\data\switch_v1_remote.rvmat", "LFPowerGrid\data\switch_v1_remote\data\led_off.rvmat"};
     };
 
     // ---- SwitchRemote (placed device, PASSTHROUGH 1 IN + 1 OUT, RF-capable) ----
@@ -760,7 +760,7 @@ class CfgVehicles
 
         hiddenSelections[] = {"camo", "sin_uso", "light_led"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v1\data\switch_v1_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v1_remote\data\switch_v1_remote.rvmat", "\LFPowerGrid\data\switch_v1_remote\data\led_off.rvmat", "\LFPowerGrid\data\switch_v1_remote\data\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\switch_v1_remote\data\switch_v1_remote.rvmat", "LFPowerGrid\data\switch_v1_remote\data\led_off.rvmat", "LFPowerGrid\data\switch_v1_remote\data\led_off.rvmat"};
 
         class AnimationSources
         {
@@ -815,7 +815,7 @@ class CfgVehicles
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"camo"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v2\data\switch_v2_co.paa"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v2_remote\data\switch_v2_remote.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\switch_v2_remote\data\switch_v2_remote.rvmat"};
     };
 
     // ---- SwitchV2Remote (placed device, PASSTHROUGH 1 IN + 1 OUT, RF-capable) ----
@@ -838,7 +838,7 @@ class CfgVehicles
 
         hiddenSelections[] = {"camo", "light_led"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\switch_v2\data\switch_v2_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\switch_v2_remote\data\switch_v2_remote.rvmat", "\LFPowerGrid\data\switch_v2\data\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\switch_v2_remote\data\switch_v2_remote.rvmat", "LFPowerGrid\data\switch_v2\data\led_off.rvmat"};
 
         class AnimationSources
         {
@@ -1064,7 +1064,7 @@ class CfgVehicles
         isDeployable = 0;
         hiddenSelections[] = { "sorter_led" };
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = { "\LFPowerGrid\data\sorter\materials\lf_sorter_led_off.rvmat" };
+        hiddenSelectionsMaterials[] = { "LFPowerGrid\data\sorter\materials\lf_sorter_led_off.rvmat" };
     };
 
     // ---- Sprint 0 (2026-04-26): V4 TEST variant ----
@@ -1121,7 +1121,7 @@ class CfgVehicles
         isDeployable = 0;
         hiddenSelections[] = { "light" };
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\searchlight\lf_searchlight_lens_co.paa"};
-        hiddenSelectionsMaterials[] = { "\LFPowerGrid\data\searchlight\lf_searchlight_lens_off.rvmat" };
+        hiddenSelectionsMaterials[] = { "LFPowerGrid\data\searchlight\lf_searchlight_lens_off.rvmat" };
 
         class AnimationSources
         {
@@ -1172,7 +1172,7 @@ class CfgVehicles
 
         hiddenSelections[] = {"light_led"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\sensor\motion_sensor_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\sensor\motion_sensor_off.rvmat"};
 
         class DamageSystem
         {
@@ -1213,7 +1213,7 @@ class CfgVehicles
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"port_input_0", "port_output_0"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.55,0.55,0.54,1,CO)", "#(argb,8,8,3)color(0.15,0.15,0.16,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\comun\plastico.rvmat", "\LFPowerGrid\data\comun\plastico.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\comun\plastico.rvmat", "LFPowerGrid\data\comun\plastico.rvmat"};
     };
 
     // ---- PressurePad (placed device, PASSTHROUGH 1 IN + 1 OUT) ----
@@ -1235,7 +1235,7 @@ class CfgVehicles
 
         hiddenSelections[] = {"port_input_0", "port_output_0"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.55,0.55,0.54,1,CO)", "#(argb,8,8,3)color(0.15,0.15,0.16,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\comun\plastico.rvmat", "\LFPowerGrid\data\comun\plastico.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\comun\plastico.rvmat", "LFPowerGrid\data\comun\plastico.rvmat"};
 
         class AnimationSources
         {
@@ -1334,7 +1334,7 @@ class CfgVehicles
         isDeployable = 0;
         hiddenSelections[] = {"light_led_input0", "light_led_input1", "light_led_output0"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\button\materials\led_off.rvmat", "LFPowerGrid\data\button\materials\led_off.rvmat", "LFPowerGrid\data\button\materials\led_off.rvmat"};
     };
 
     // ---- OR Gate (placed device) ----
@@ -1352,7 +1352,7 @@ class CfgVehicles
         isDeployable = 0;
         hiddenSelections[] = {"light_led_input0", "light_led_input1", "light_led_output0"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\button\materials\led_off.rvmat", "LFPowerGrid\data\button\materials\led_off.rvmat", "LFPowerGrid\data\button\materials\led_off.rvmat"};
     };
 
     // ---- XOR Gate (placed device) ----
@@ -1370,7 +1370,7 @@ class CfgVehicles
         isDeployable = 0;
         hiddenSelections[] = {"light_led_input0", "light_led_input1", "light_led_output0"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\button\materials\led_off.rvmat", "LFPowerGrid\data\button\materials\led_off.rvmat", "LFPowerGrid\data\button\materials\led_off.rvmat"};
     };
 
     // =========================================================
@@ -1418,7 +1418,7 @@ class CfgVehicles
             "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)",
             "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"
         };
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\button\materials\led_off.rvmat", "LFPowerGrid\data\button\materials\led_off.rvmat", "LFPowerGrid\data\button\materials\led_off.rvmat", "LFPowerGrid\data\button\materials\led_off.rvmat", "LFPowerGrid\data\button\materials\led_off.rvmat"};
     };
 
     // =========================================================
@@ -1444,7 +1444,7 @@ class CfgVehicles
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"light_led"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\button\materials\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\button\materials\led_off.rvmat"};
     };
 
     // ---- LaserDetector (placed device, PASSTHROUGH 1 IN + 1 OUT) ----
@@ -1465,7 +1465,7 @@ class CfgVehicles
 
         hiddenSelections[] = {"light_led"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\button\materials\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\button\materials\led_off.rvmat"};
 
         class DamageSystem
         {
@@ -1507,7 +1507,7 @@ class CfgVehicles
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"camo"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\electronic_counter\electronic_counter_co.paa"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\electronic_counter\electronic_counter.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\electronic_counter\electronic_counter.rvmat"};
     };
 
     // ---- ElectronicCounter (placed device, PASSTHROUGH 2 IN + 1 OUT) ----
@@ -1526,7 +1526,7 @@ class CfgVehicles
 
         hiddenSelections[] = {"camo", "camo2", "light_led"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\electronic_counter\electronic_counter_co.paa", "\LFPowerGrid\data\electronic_counter\electronic_counter_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\electronic_counter\electronic_counter.rvmat", "\LFPowerGrid\data\electronic_counter\electronic_counter.rvmat", "\LFPowerGrid\data\button\materials\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\electronic_counter\electronic_counter.rvmat", "LFPowerGrid\data\electronic_counter\electronic_counter.rvmat", "LFPowerGrid\data\button\materials\led_off.rvmat"};
 
         class AnimationSources
         {
@@ -1613,13 +1613,13 @@ class CfgVehicles
             "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"
         };
         hiddenSelectionsMaterials[] = {
-            "\LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
-            "\LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
-            "\LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
-            "\LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
-            "\LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
-            "\LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
-            "\LFPowerGrid\data\battery_medium\ups_led_off.rvmat"
+            "LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
+            "LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
+            "LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
+            "LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
+            "LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
+            "LFPowerGrid\data\battery_medium\ups_led_off.rvmat",
+            "LFPowerGrid\data\battery_medium\ups_led_off.rvmat"
         };
 
         class AnimationSources
@@ -1717,13 +1717,13 @@ class CfgVehicles
             "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"
         };
         hiddenSelectionsMaterials[] = {
-            "\LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
-            "\LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
-            "\LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
-            "\LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
-            "\LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
-            "\LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
-            "\LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat"
+            "LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
+            "LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
+            "LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
+            "LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
+            "LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
+            "LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat",
+            "LFPowerGrid\data\battery_large\substation_transformer_led_off.rvmat"
         };
 
         class AnimationSources
@@ -1826,10 +1826,10 @@ class CfgVehicles
         };
         hiddenSelectionsMaterials[] =
         {
-            "\LFPowerGrid\data\door_controller\data\door_controller.rvmat",
-            "\LFPowerGrid\data\door_controller\data\door_controller_red.rvmat",
-            "\LFPowerGrid\data\door_controller\data\door_controller.rvmat",
-            "\LFPowerGrid\data\door_controller\data\door_controller.rvmat"
+            "LFPowerGrid\data\door_controller\data\door_controller.rvmat",
+            "LFPowerGrid\data\door_controller\data\door_controller_red.rvmat",
+            "LFPowerGrid\data\door_controller\data\door_controller.rvmat",
+            "LFPowerGrid\data\door_controller\data\door_controller.rvmat"
         };
 
         class AnimationSources
@@ -1887,10 +1887,10 @@ class CfgVehicles
         };
         hiddenSelectionsMaterials[] =
         {
-            "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster_cuerpo.rvmat",
-            "\LFPowerGrid\data\comun\plastico_brillo.rvmat",
-            "\LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
-            "\LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
+            "LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster_cuerpo.rvmat",
+            "LFPowerGrid\data\comun\plastico_brillo.rvmat",
+            "LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
+            "LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
             ""
         };
     };
@@ -1925,10 +1925,10 @@ class CfgVehicles
         };
         hiddenSelectionsMaterials[] =
         {
-            "\LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster_cuerpo.rvmat",
-            "\LFPowerGrid\data\comun\plastico_brillo.rvmat",
-            "\LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
-            "\LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
+            "LFPowerGrid\data\rf_broadcaster\data\rf_broadcaster_cuerpo.rvmat",
+            "LFPowerGrid\data\comun\plastico_brillo.rvmat",
+            "LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
+            "LFPowerGrid\data\rf_broadcaster\data\led_off.rvmat",
             ""
         };
 
@@ -2033,7 +2033,7 @@ class CfgVehicles
         // hiddenSelections[0] = "light_led" -> LED material swap
         hiddenSelections[] = {"light_led"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\fridge\led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\fridge\led_off.rvmat"};
 
         class AnimationSources
         {
@@ -2249,10 +2249,10 @@ class CfgVehicles
         };
         hiddenSelectionsMaterials[] =
         {
-            "\LFPowerGrid\data\electric_stove\electric_stove.rvmat",
-            "\LFPowerGrid\data\electric_stove\electric_stove.rvmat",
-            "\LFPowerGrid\data\electric_stove\electric_stove.rvmat",
-            "\LFPowerGrid\data\electric_stove\electric_stove.rvmat"
+            "LFPowerGrid\data\electric_stove\electric_stove.rvmat",
+            "LFPowerGrid\data\electric_stove\electric_stove.rvmat",
+            "LFPowerGrid\data\electric_stove\electric_stove.rvmat",
+            "LFPowerGrid\data\electric_stove\electric_stove.rvmat"
         };
 
         class AnimationSources
@@ -2338,7 +2338,7 @@ class CfgVehicles
         // sections the swap silently no-ops.
         hiddenSelections[] = {"light_coils", "light_button"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\heater\heater_co.paa", "\LFPowerGrid\data\heater\heater_co.paa"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\heater\heater.rvmat", "\LFPowerGrid\data\heater\heater.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\heater\heater.rvmat", "LFPowerGrid\data\heater\heater.rvmat"};
 
         class DamageSystem
         {
@@ -2382,7 +2382,7 @@ class CfgVehicles
         storageCategory = 1;
         hiddenSelections[] = {"light_led_0"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\btc_atm\data\bitcoin_atm_red.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\btc_atm\data\bitcoin_atm_red.rvmat"};
 
         class AnimationSources
         {
@@ -2433,7 +2433,7 @@ class CfgVehicles
         storageCategory = 1;
         hiddenSelections[] = {"light_led_0"};
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\btc_atm\data\bitcoin_atm_green.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\btc_atm\data\bitcoin_atm_green.rvmat"};
 
         class AnimationSources
         {
@@ -2482,8 +2482,8 @@ class CfgVehicles
         hiddenSelectionsTextures[] = {"#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
         hiddenSelectionsMaterials[] =
         {
-            "\LFPowerGrid\data\remote_controller\data\led_off.rvmat",
-            "\LFPowerGrid\data\remote_controller\data\led_off.rvmat"
+            "LFPowerGrid\data\remote_controller\data\led_off.rvmat",
+            "LFPowerGrid\data\remote_controller\data\led_off.rvmat"
         };
 
         class AnimationSources
@@ -2547,7 +2547,7 @@ class CfgVehicles
         yawPitchRollLimit[] = {90, 90, 90};
         hiddenSelections[] = {"knob", "light_led"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\speaker\data\speaker_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\speaker\data\speaker.rvmat", "\LFPowerGrid\data\speaker\data\speaker_led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\speaker\data\speaker.rvmat", "LFPowerGrid\data\speaker\data\speaker_led_off.rvmat"};
     };
 
     // ---- Speaker (placed device, CONSUMER 1 IN) ----
@@ -2566,7 +2566,7 @@ class CfgVehicles
 
         hiddenSelections[] = {"knob", "light_led"};
         hiddenSelectionsTextures[] = {"\LFPowerGrid\data\speaker\data\speaker_co.paa", "#(argb,8,8,3)color(0.9,0.9,0.9,1,CO)"};
-        hiddenSelectionsMaterials[] = {"\LFPowerGrid\data\speaker\data\speaker.rvmat", "\LFPowerGrid\data\speaker\data\speaker_led_off.rvmat"};
+        hiddenSelectionsMaterials[] = {"LFPowerGrid\data\speaker\data\speaker.rvmat", "LFPowerGrid\data\speaker\data\speaker_led_off.rvmat"};
 
         class AnimationSources
         {
