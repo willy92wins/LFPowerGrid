@@ -316,15 +316,26 @@ class LFPG_DeviceRegistry
             DropId(nullKeys[k]);
         }
 
-		int safetyPruned = 0;
-		int safetyIndex = m_AllRegistered.Count() - 1;
-		for (safetyIndex = m_AllRegistered.Count() - 1; safetyIndex >= 0; safetyIndex = safetyIndex - 1)
-        {
-			if (!m_AllRegistered[safetyIndex])
+		int safetyCount = m_AllRegistered.Count();
+		int safetyWrite = 0;
+		int safetyIndex = 0;
+		for (safetyIndex = 0; safetyIndex < safetyCount; safetyIndex = safetyIndex + 1)
+		{
+			EntityAI safetyEntity = m_AllRegistered[safetyIndex];
+			if (safetyEntity)
 			{
-				m_AllRegistered.RemoveOrdered(safetyIndex);
-				safetyPruned = safetyPruned + 1;
+				if (safetyWrite != safetyIndex)
+				{
+					m_AllRegistered[safetyWrite] = safetyEntity;
+				}
+				safetyWrite = safetyWrite + 1;
 			}
+		}
+
+		int safetyPruned = safetyCount - safetyWrite;
+		if (safetyPruned > 0)
+		{
+			m_AllRegistered.Resize(safetyWrite);
 		}
 
 		if (nullKeys.Count() > 0 || safetyPruned > 0)
