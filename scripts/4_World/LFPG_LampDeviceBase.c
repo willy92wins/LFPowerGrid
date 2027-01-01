@@ -19,6 +19,7 @@ class LFPG_LampDeviceBase : LFPG_WireOwnerBase
 #ifndef SERVER
     // Client-side light effect (NOT ref — engine object)
     protected ScriptedLightBase m_LFPG_Light;
+    protected bool m_LFPG_MaterialInitialized = false;
 #endif
 
     void LFPG_LampDeviceBase()
@@ -105,12 +106,12 @@ class LFPG_LampDeviceBase : LFPG_WireOwnerBase
         if (m_PoweredNet)
         {
             LFPG_CreateLight();
-            SetObjectMaterial(0, LFPG_GetRvmatOn());
+            LFPG_ApplyMaterialIfNeeded(LFPG_GetRvmatOn());
         }
         else
         {
             LFPG_DestroyLight();
-            SetObjectMaterial(0, LFPG_GetRvmatOff());
+            LFPG_ApplyMaterialIfNeeded(LFPG_GetRvmatOff());
         }
         #endif
     }
@@ -123,6 +124,15 @@ class LFPG_LampDeviceBase : LFPG_WireOwnerBase
     protected float LFPG_GetLightFallbackDropY() { return 0.0; }
     protected string LFPG_GetRvmatOn() { return ""; }
     protected string LFPG_GetRvmatOff() { return ""; }
+
+    protected void LFPG_ApplyMaterialIfNeeded(string targetMat)
+    {
+        if (m_LFPG_MaterialInitialized && targetMat != "" && GetObjectMaterial(0) == targetMat)
+            return;
+
+        SetObjectMaterial(0, targetMat);
+        m_LFPG_MaterialInitialized = true;
+    }
 
     protected void LFPG_CreateLight()
     {
