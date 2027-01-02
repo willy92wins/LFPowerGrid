@@ -106,3 +106,6 @@ jobs:
 
       - name: Stringtable capacity and detector/cell copy
         run: python .github/tools/test_stringtable_capacity.py
+
+      - name: Furnace fuel recursive inventory lookups (offline source slice)
+        run: python .github/tools/test_furnace_fuel_lookup.py
