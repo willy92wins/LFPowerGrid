@@ -293,6 +293,41 @@ class LFPG_DeviceRegistry
 		}
 	}
 
+	// Stable compaction of m_AllRegistered: live refs keep their relative
+	// order and membership, and the tail is truncated once. Removing each
+	// null with RemoveOrdered instead shifted every surviving ref behind it,
+	// so a burst of stale refs at the front cost the square of the live tail.
+	// A live ref is only written into an earlier slot (a skipped null or a
+	// duplicate of a ref already stored), so its copy exists before the
+	// trailing Resize drops the original slot.
+	protected int CompactRegistered()
+	{
+		int readIndex = 0;
+		int writeIndex = 0;
+		int pruned = 0;
+		int registeredCount = m_AllRegistered.Count();
+
+		for (readIndex = 0; readIndex < registeredCount; readIndex = readIndex + 1)
+		{
+			EntityAI safetyEntity = m_AllRegistered[readIndex];
+			if (safetyEntity)
+			{
+				if (writeIndex != readIndex)
+					m_AllRegistered[writeIndex] = safetyEntity;
+				writeIndex = writeIndex + 1;
+			}
+			else
+			{
+				pruned = pruned + 1;
+			}
+		}
+
+		if (pruned > 0)
+			m_AllRegistered.Resize(writeIndex);
+
+		return pruned;
+	}
+
     // v0.7.4: remove entries where the entity reference has been
     // invalidated by the engine (despawn, streaming, forced deletion
     // without EEDelete). Called during self-heal.
@@ -316,16 +351,7 @@ class LFPG_DeviceRegistry
             DropId(nullKeys[k]);
         }
 
-		int safetyPruned = 0;
-		int safetyIndex = m_AllRegistered.Count() - 1;
-		for (safetyIndex = m_AllRegistered.Count() - 1; safetyIndex >= 0; safetyIndex = safetyIndex - 1)
-        {
-			if (!m_AllRegistered[safetyIndex])
-			{
-				m_AllRegistered.RemoveOrdered(safetyIndex);
-				safetyPruned = safetyPruned + 1;
-			}
-		}
+		int safetyPruned = CompactRegistered();
 
 		if (nullKeys.Count() > 0 || safetyPruned > 0)
 		{
