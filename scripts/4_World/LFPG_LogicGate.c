@@ -117,9 +117,15 @@ class LFPG_LogicGateBase : LFPG_WireOwnerBase
     }
 
     // ---- Gate state: latched in SetPowered, read by ElecGraph ----
+    // m_GateOpen is server only: the client works it out from the two synced
+    // inputs, as the output LED does, so the cable colour matches the LED.
     override bool LFPG_IsGateOpen()
     {
+        #ifdef SERVER
         return m_GateOpen;
+        #else
+        return LFPG_EvaluateGateLogic(m_Input0Powered, m_Input1Powered);
+        #endif
     }
 
     override void LFPG_SetPowered(bool powered)

@@ -576,6 +576,14 @@ class LFPG_DeviceAPI
         return CallBool(e, "LFPG_IsGateCapable", null, false);
     }
 
+    static bool IsOutputOn(EntityAI e, string portName)
+    {
+        LFPG_DeviceBase dev = LFPG_DeviceBase.Cast(e);
+        if (dev)
+            return dev.LFPG_IsOutputOn(portName);
+        return true;
+    }
+
     static bool GetPowered(Object obj)
     {
         if (!obj) return false;

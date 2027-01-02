@@ -578,6 +578,13 @@ class LFPG_DeviceBase : Inventory_Base
         return true;
     }
 
+    // Does power leave the device through this output? The gate decides, and
+    // a memory cell also keeps one of its two outputs off.
+    bool LFPG_IsOutputOn(string portName)
+    {
+        return LFPG_IsGateOpen();
+    }
+
     bool LFPG_HasWireStore()
     {
         return false;

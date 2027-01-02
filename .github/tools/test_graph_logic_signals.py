@@ -780,7 +780,7 @@ class SignalModel(QueueModel):
         env["LFPG_MCellApplyDue"] = lambda nowMs: env["_apply"](cell, nowMs)
         env["LFPG_MCellCommitPower"] = lambda: env["_commit_p"](cell)
         env["LFPG_MCellCommitToggle"] = lambda: env["_commit_t"](cell)
-        env["LFPG_MCellSettle"] = lambda: env["_settle"](cell)
+        env["LFPG_MCellSettle"] = lambda dueMs: env["_settle"](cell, dueMs)
         env["LFPG_SetPowered"] = lambda powered: env["_setpowered"](cell, powered)
 
         def compile_into(name, extra, key):
@@ -795,7 +795,7 @@ class SignalModel(QueueModel):
         compile_into("LFPG_MCellCommitToggle", [], "_commit_t")
         compile_into("LFPG_MCellApplyDue", ["nowMs"], "_apply")
         compile_into("LFPG_SetPowered", ["powered"], "_setpowered")
-        compile_into("LFPG_MCellSettle", [], "_settle")
+        compile_into("LFPG_MCellSettle", ["dueMs"], "_settle")
         compile_into("LFPG_MCellPowerSettleTimer", [], "_power_timer")
         compile_into("LFPG_MCellToggleSettleTimer", [], "_toggle_timer")
         env["EMPTY_ID"] = ""
