@@ -73,6 +73,8 @@ class LFPG_BatteryBase : LFPG_WireOwnerBase
     #ifndef SERVER
     // Client-only: paint every selection on first sync, even for an empty battery.
     protected int m_LastLitCount = -1;
+    // Client-only: switch phase last commanded, -1.0 until the first write.
+    protected float m_LastSwitchPhase = -1.0;
     #endif
 
     // ---- Battery state (persisted, not SyncVars) ----
@@ -603,17 +605,56 @@ class LFPG_BatteryBase : LFPG_WireOwnerBase
     }
 
     #ifndef SERVER
-    // True only while LED 0 still carries our green. The count alone is not enough:
-    // right after a battery streams in, the engine puts the config materials back.
-    // An empty battery has no green to find, so it is painted on every sync.
-    protected bool LFPG_AreLEDsPainted(int numLit)
+    // True only while the live selections already show the pattern they should.
+    // The count alone is not enough: right after a battery streams in, the engine
+    // puts the config materials back, and a write that did not take leaves the old
+    // material in place. A nonempty battery keeps the live green check on LED 0
+    // that was verified in game. An empty battery has no green to find, so it
+    // skips only once every selection reads back as the tier's off material;
+    // "not green", a foreign, empty or unreadable material still repaints.
+    protected bool LFPG_AreLEDsPainted(int numLit, string offMat, int ledCount)
     {
         if (numLit != m_LastLitCount)
             return false;
 
-        string greenTag = "led_green";
-        string firstLed = GetObjectMaterial(0);
-        return firstLed.IndexOf(greenTag) >= 0;
+        if (numLit > 0)
+        {
+            string greenTag = "led_green";
+            string firstLed = GetObjectMaterial(0);
+            return firstLed.IndexOf(greenTag) >= 0;
+        }
+
+        int i = 0;
+        for (i = 0; i < ledCount; i = i + 1)
+        {
+            string ledMat = GetObjectMaterial(i);
+            if (ledMat != offMat)
+                return false;
+        }
+        return true;
+    }
+
+    // Skips the switch write only when that same phase was already commanded
+    // and the live animation source reads back exactly at it: settled, not in
+    // transition, not reset to initPhase by a stream-in and not unknown.
+    // Anything else (first sync, state flip, reset, failed write) writes again
+    // like the baseline did.
+    protected void LFPG_ApplySwitchPhase(bool switchOn)
+    {
+        float wanted = 0.0;
+        if (switchOn)
+        {
+            wanted = 1.0;
+        }
+        string animSw = "switch";
+        if (wanted == m_LastSwitchPhase)
+        {
+            float livePhase = GetAnimationPhase(animSw);
+            if (livePhase == wanted)
+                return;
+        }
+        SetAnimationPhase(animSw, wanted);
+        m_LastSwitchPhase = wanted;
     }
     #endif
 
@@ -672,16 +713,7 @@ class LFPG_BatteryMedium : LFPG_BatteryBase
     override void LFPG_UpdateLEDs()
     {
         #ifndef SERVER
-        if (m_OutputEnabled)
-        {
-            string animSwOn = "switch";
-            SetAnimationPhase(animSwOn, 1.0);
-        }
-        else
-        {
-            string animSwOff = "switch";
-            SetAnimationPhase(animSwOff, 0.0);
-        }
+        LFPG_ApplySwitchPhase(m_OutputEnabled);
 
         float maxStored = LFPG_GetMaxStoredEnergy();
         float storedFloat = LFPG_GetStoredEnergy();
@@ -710,7 +742,7 @@ class LFPG_BatteryMedium : LFPG_BatteryBase
             numLit = LFPG_BAT_MED_LED_COUNT;
         }
 
-        if (LFPG_AreLEDsPainted(numLit))
+        if (LFPG_AreLEDsPainted(numLit, LFPG_BAT_MED_LED_OFF, LFPG_BAT_MED_LED_COUNT))
             return;
 
         int i = 0;
@@ -778,16 +810,7 @@ class LFPG_BatteryLarge : LFPG_BatteryBase
     override void LFPG_UpdateLEDs()
     {
         #ifndef SERVER
-        if (m_OutputEnabled)
-        {
-            string animSwOn = "switch";
-            SetAnimationPhase(animSwOn, 1.0);
-        }
-        else
-        {
-            string animSwOff = "switch";
-            SetAnimationPhase(animSwOff, 0.0);
-        }
+        LFPG_ApplySwitchPhase(m_OutputEnabled);
 
         float maxStored = LFPG_GetMaxStoredEnergy();
         float storedFloat = LFPG_GetStoredEnergy();
@@ -816,7 +839,7 @@ class LFPG_BatteryLarge : LFPG_BatteryBase
             numLit = LFPG_BAT_LRG_LED_COUNT;
         }
 
-        if (LFPG_AreLEDsPainted(numLit))
+        if (LFPG_AreLEDsPainted(numLit, LFPG_BAT_LRG_LED_OFF, LFPG_BAT_LRG_LED_COUNT))
             return;
 
         int i = 0;
