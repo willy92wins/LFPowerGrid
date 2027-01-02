@@ -39,7 +39,7 @@ class LFPG_WorldUtil
     // Cable rendering helpers
     // --------------------------
     #ifndef SERVER
-    static vector ClampAboveSurface(vector p, float minOffset = 0.05)
+    static vector ClampAboveSurface(vector p, float minOffset)
     {
         // v0.7.9: Guard against NaN/infinite coordinates from corrupted persistence.
         // NaN comparisons always return false, so without this check a NaN position
@@ -82,36 +82,6 @@ class LFPG_WorldUtil
         return p;
     }
     #endif
-
-    // For straight wires (no waypoints): generate a midpoint that clears terrain.
-    // This avoids "wire under the ground" when endpoints are near/below the surface or terrain is between them.
-    // v0.7.38 (M8): Increased default samples from 6 to 10 for better
-    // hill detection. Replaced (float) cast with explicit float division.
-    // Only called at build time (not per-frame), so extra samples are free.
-#ifndef SERVER
-    static vector AutoMidpointAboveTerrain(vector a, vector b, float lift = 0.25, int samples = 10)
-    {
-        float maxY = -10000.0;
-        float fSamples = samples;
-
-        int i;
-        for (i = 0; i <= samples; i = i + 1)
-        {
-            float t = i / fSamples;
-            vector p = a + (b - a) * t;
-            float sy = g_Game.SurfaceY(p[0], p[2]);
-            if (sy > maxY) maxY = sy;
-        }
-
-        vector mid = (a + b) * 0.5;
-        float want = maxY + lift;
-
-        if (mid[1] < want)
-            mid[1] = want;
-
-        return mid;
-    }
-#endif
 
     // v0.7.10: Squared distance between two points.
     // Use for all threshold comparisons (distSq < threshSq) to avoid
