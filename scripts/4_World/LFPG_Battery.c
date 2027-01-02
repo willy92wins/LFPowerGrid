@@ -603,6 +603,10 @@ class LFPG_BatteryBase : LFPG_WireOwnerBase
     }
 
     #ifndef SERVER
+    protected bool m_LEDsApplied;
+    protected bool m_SwitchApplied;
+    protected bool m_LastSwitchEnabled;
+
     // True only while LED 0 still carries our green. The count alone is not enough:
     // right after a battery streams in, the engine puts the config materials back.
     // An empty battery has no green to find, so it is painted on every sync.
@@ -614,6 +618,52 @@ class LFPG_BatteryBase : LFPG_WireOwnerBase
         string greenTag = "led_green";
         string firstLed = GetObjectMaterial(0);
         return firstLed.IndexOf(greenTag) >= 0;
+    }
+
+    // Empty-band guard for Medium/Large: skip only after an applied empty paint
+    // when every live LED slot exactly equals the requested off material.
+    // Fails closed on any mismatch, partial reset, failed write, or getter normalization.
+    protected bool LFPG_AreEmptyLEDsPainted(int ledCount, string offMaterial)
+    {
+        if (!m_LEDsApplied || m_LastLitCount != 0)
+            return false;
+
+        if (ledCount <= 0 || offMaterial == "")
+            return false;
+
+        int idx = 0;
+        for (idx = 0; idx < ledCount; idx = idx + 1)
+        {
+            string actualMat = GetObjectMaterial(idx);
+            if (actualMat != offMaterial)
+                return false;
+        }
+
+        return true;
+    }
+
+    // Switch guard for Medium/Large: preserve initial application, state transitions,
+    // in-flight animation, and failed-write/stream-reset retries; skip only when live
+    // settled phase exactly matches the already-applied target.
+    protected void LFPG_UpdateSwitchVisual()
+    {
+        float targetPhase = 0.0;
+        if (m_OutputEnabled)
+        {
+            targetPhase = 1.0;
+        }
+
+        string animSw = "switch";
+        if (m_SwitchApplied && m_LastSwitchEnabled == m_OutputEnabled)
+        {
+            float curPhase = GetAnimationPhase(animSw);
+            if (curPhase == targetPhase)
+                return;
+        }
+
+        SetAnimationPhase(animSw, targetPhase);
+        m_SwitchApplied = true;
+        m_LastSwitchEnabled = m_OutputEnabled;
     }
     #endif
 
@@ -672,16 +722,7 @@ class LFPG_BatteryMedium : LFPG_BatteryBase
     override void LFPG_UpdateLEDs()
     {
         #ifndef SERVER
-        if (m_OutputEnabled)
-        {
-            string animSwOn = "switch";
-            SetAnimationPhase(animSwOn, 1.0);
-        }
-        else
-        {
-            string animSwOff = "switch";
-            SetAnimationPhase(animSwOff, 0.0);
-        }
+        LFPG_UpdateSwitchVisual();
 
         float maxStored = LFPG_GetMaxStoredEnergy();
         float storedFloat = LFPG_GetStoredEnergy();
@@ -710,8 +751,15 @@ class LFPG_BatteryMedium : LFPG_BatteryBase
             numLit = LFPG_BAT_MED_LED_COUNT;
         }
 
-        if (LFPG_AreLEDsPainted(numLit))
+        if (numLit == 0)
+        {
+            if (LFPG_AreEmptyLEDsPainted(LFPG_BAT_MED_LED_COUNT, LFPG_BAT_MED_LED_OFF))
+                return;
+        }
+        else if (LFPG_AreLEDsPainted(numLit))
+        {
             return;
+        }
 
         int i = 0;
         for (i = 0; i < LFPG_BAT_MED_LED_COUNT; i = i + 1)
@@ -726,6 +774,7 @@ class LFPG_BatteryMedium : LFPG_BatteryBase
             }
         }
         m_LastLitCount = numLit;
+        m_LEDsApplied = true;
         #endif
     }
 };
@@ -778,16 +827,7 @@ class LFPG_BatteryLarge : LFPG_BatteryBase
     override void LFPG_UpdateLEDs()
     {
         #ifndef SERVER
-        if (m_OutputEnabled)
-        {
-            string animSwOn = "switch";
-            SetAnimationPhase(animSwOn, 1.0);
-        }
-        else
-        {
-            string animSwOff = "switch";
-            SetAnimationPhase(animSwOff, 0.0);
-        }
+        LFPG_UpdateSwitchVisual();
 
         float maxStored = LFPG_GetMaxStoredEnergy();
         float storedFloat = LFPG_GetStoredEnergy();
@@ -816,8 +856,15 @@ class LFPG_BatteryLarge : LFPG_BatteryBase
             numLit = LFPG_BAT_LRG_LED_COUNT;
         }
 
-        if (LFPG_AreLEDsPainted(numLit))
+        if (numLit == 0)
+        {
+            if (LFPG_AreEmptyLEDsPainted(LFPG_BAT_LRG_LED_COUNT, LFPG_BAT_LRG_LED_OFF))
+                return;
+        }
+        else if (LFPG_AreLEDsPainted(numLit))
+        {
             return;
+        }
 
         int i = 0;
         for (i = 0; i < LFPG_BAT_LRG_LED_COUNT; i = i + 1)
@@ -832,6 +879,7 @@ class LFPG_BatteryLarge : LFPG_BatteryBase
             }
         }
         m_LastLitCount = numLit;
+        m_LEDsApplied = true;
         #endif
     }
 };
