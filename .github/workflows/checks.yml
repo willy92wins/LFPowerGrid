@@ -47,6 +47,9 @@ jobs:
       - name: Remote controller sounds on the client (offline)
         run: python .github/tools/test_remote_sound_client.py
 
+      - name: Device registry prune compaction (offline source slice)
+        run: python .github/tools/test_device_registry_prune.py
+
       - name: Sweep the addon
         run: python .github/tools/enforce_checks.py --root .
 
