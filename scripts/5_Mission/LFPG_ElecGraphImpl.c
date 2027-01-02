@@ -4738,10 +4738,13 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         for (hi = 0; hi < edgeCount; hi = hi + 1)
         {
             m_EdgesVisitedThisEpoch = m_EdgesVisitedThisEpoch + 1;
-            if (mergerCursor < mCount && mergerIdx[mergerCursor] == hi)
+            if (mergerCursor < mCount)
             {
-                mergerCursor = mergerCursor + 1;
-                continue;
+                if (mergerIdx[mergerCursor] == hi)
+                {
+                    mergerCursor = mergerCursor + 1;
+                    continue;
+                }
             }
             LFPG_ElecEdge hardE = outEdges[hi];
             if (!hardE)
