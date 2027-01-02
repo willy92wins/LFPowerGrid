@@ -21,6 +21,8 @@ static const int   LFPG_MAX_WIRES_PER_DEVICE = 64;
 static const float LFPG_SAG_FACTOR        = 0.06;
 static const float LFPG_SAG_SHORT_THRESH_M = 2.0;
 static const float LFPG_SAG_QUAD_REF_M    = 10.0;
+static const float LFPG_SAG_UPRIGHT_RATIO = 0.05;  // horizontal / total length below this: the span is upright and stays straight
+static const float LFPG_UPRIGHT_PIECE_M   = 5.0;   // upright spans are cut every 5 m (the longest 3D model is 4 m, stretched by 26 %)
 
 // ---- Cable sway (v0.7.10: environmental animation) ----
 // Applied per-frame during projection. Endpoints (ports) and waypoints
@@ -220,6 +222,9 @@ static const int   LFPG_MAX_WIRES_PER_OWNER_CLIENT = 128;
 
 // Hard cap: maximum total segments rendered per client.
 static const int   LFPG_MAX_RENDERED_SEGS    = 512;
+// Same cap for the 3D cables, which cut the curve of every span in three times as many pieces:
+// whatever fits in 2D fits in 3D too. A 3D piece costs no script per frame, a 2D one does.
+static const int   LFPG_MAX_RENDERED_SEGS_3D = 1536;
 
 // ---- Occlusion (raycast-based Z-buffer emulation) ----
 // v0.7.26 (Audit 4): Increased from 200 to 350ms to reduce raycast pressure
@@ -626,6 +631,7 @@ static const float LFPG_ULTRA_LOD_MARGIN_RATIO = 0.03;  // ultra-LOD margin as f
 
 // ---- Surface clamp ----
 static const float LFPG_SURFACE_CLAMP_M      = 0.02;   // v0.7.38 (M1): waypoint min offset above terrain
+static const float LFPG_PORT_CLAMP_M         = 0.01;   // same for the two ends, which must reach connectors at ground level
 
 // ---- Player screen-space occlusion (v0.7.38) ----
 // Segments behind the player model are alpha-faded so cables don't
