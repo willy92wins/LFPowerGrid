@@ -39,6 +39,23 @@ class LFPG_WorldUtil
     // Cable rendering helpers
     // --------------------------
     #ifndef SERVER
+    // Client-only rendering check: one fresh inventory/held read per call.
+    static bool PlayerHasCableToolInHands(PlayerBase pb)
+    {
+        if (!pb) return false;
+
+        HumanInventory inv = pb.GetHumanInventory();
+        if (!inv) return false;
+
+        EntityAI inHands = inv.GetEntityInHands();
+        if (!inHands) return false;
+
+        if (inHands.IsKindOf("LFPG_CableReel"))
+            return true;
+
+        return inHands.IsKindOf("Pliers");
+    }
+
     static vector ClampAboveSurface(vector p, float minOffset)
     {
         // v0.7.9: Guard against NaN/infinite coordinates from corrupted persistence.
