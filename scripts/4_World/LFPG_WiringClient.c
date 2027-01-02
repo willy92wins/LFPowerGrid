@@ -543,31 +543,11 @@ class LFPG_WiringClient
     // v0.7.38 (H1): Cohen-Sutherland moved to LFPG_WorldUtil.ClipSegToScreen
     // (shared with CableRenderer).
 
-    protected void BuildPreviewSag(vector spanA, vector spanB, array<vector> output)
+    protected void BuildPreviewSag(vector spanA, vector spanB, bool direct, array<vector> output)
     {
         output.Clear();
         output.Insert(spanA);
-        float rawDist = vector.Distance(spanA, spanB);
-        int subs = LFPG_CableRenderer.GetAdaptiveSubs(rawDist);
-        if (subs > 5)
-        {
-            subs = 5;
-        }
-        if (subs > 0)
-        {
-            float sagAmount = LFPG_CableRenderer.GetSagAmount(rawDist);
-            int sub;
-            for (sub = 1; sub <= subs; sub = sub + 1)
-            {
-                float t = sub / (subs + 1.0);
-                vector lerp = spanA + (spanB - spanA) * t;
-                float sag = sagAmount * 4.0 * t * (1.0 - t);
-                lerp[1] = lerp[1] - sag;
-                lerp = LFPG_WorldUtil.ClampAboveSurface(lerp, LFPG_SURFACE_CLAMP_M);
-                output.Insert(lerp);
-            }
-        }
-        output.Insert(spanB);
+        LFPG_CableRenderer.AppendSpan(spanA, spanB, direct, output);
     }
 
     protected void EnsurePrefixCache(vector startPos)
@@ -586,7 +566,7 @@ class LFPG_WiringClient
             return;
 
         m_PreviewPrefixPts.Clear();
-        m_PreviewPrefixPts.Insert(LFPG_WorldUtil.ClampAboveSurface(startPos));
+        m_PreviewPrefixPts.Insert(LFPG_WorldUtil.ClampAboveSurface(startPos, LFPG_PORT_CLAMP_M));
         m_PrefixTotalLen = 0.0;
         m_PrefixRenderTotalLen = 0.0;
         m_PrefixMaxSegLen = 0.0;
@@ -614,7 +594,7 @@ class LFPG_WiringClient
             vector spanB = m_PreviewPrefixPts[w + 1];
             spanCache.rawDistance = vector.Distance(spanA, spanB);
             m_PrefixRenderTotalLen = m_PrefixRenderTotalLen + spanCache.rawDistance;
-            BuildPreviewSag(spanA, spanB, spanCache.points);
+            BuildPreviewSag(spanA, spanB, false, spanCache.points);
         }
 
         m_PrefixStartPos = startPos;
@@ -766,7 +746,11 @@ class LFPG_WiringClient
         }
 
         int wpCount = m_Waypoints.Count();
-        m_PreviewPts.Insert(LFPG_WorldUtil.ClampAboveSurface(cursorPos, LFPG_SURFACE_CLAMP_M));
+        float endClamp = LFPG_SURFACE_CLAMP_M;
+        if (hasSnap)
+            endClamp = LFPG_PORT_CLAMP_M;
+        m_PreviewPts.Insert(LFPG_WorldUtil.ClampAboveSurface(cursorPos, endClamp));
+        bool directWire = (hasSnap && wpCount == 0);
 
         // ---------- Draw with catenaria sag (v0.7.10: screen-space) ----------
         LFPG_CableHUD hud = LFPG_CableHUD.Get();
@@ -872,7 +856,7 @@ class LFPG_WiringClient
             }
             else
             {
-                BuildPreviewSag(spanA, spanB, m_SagPts);
+                BuildPreviewSag(spanA, spanB, directWire, m_SagPts);
             }
 
             // Projection remains camera-dependent and runs each frame.
