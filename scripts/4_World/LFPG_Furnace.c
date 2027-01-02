@@ -725,11 +725,14 @@ class LFPG_Furnace : LFPG_WireOwnerBase
             }
         }
 
-        int attCount = item.GetInventory().AttachmentCount();
+        // GetInventory() is a plain handle to this item's inventory and the
+        // walk below only reads, so the same handle covers the attachment
+        // count and each attachment lookup: one lookup per node.
+        int attCount = inv.AttachmentCount();
         int ai = 0;
         for (ai = 0; ai < attCount; ai = ai + 1)
         {
-            EntityAI att = item.GetInventory().GetAttachmentFromIndex(ai);
+            EntityAI att = inv.GetAttachmentFromIndex(ai);
             fuel = fuel + LFPG_CalcFuelRecursive(att);
         }
 
