@@ -2797,14 +2797,7 @@ class LFPG_CableRenderer
         bool showStateColors = false;
         if (player)
         {
-            if (LFPG_WorldUtil.PlayerHasCableReelInHands(player))
-            {
-                showStateColors = true;
-            }
-            else if (LFPG_WorldUtil.PlayerHasPliersInHands(player))
-            {
-                showStateColors = true;
-            }
+            showStateColors = LFPG_WorldUtil.PlayerHasCableToolInHands(player);
         }
 
         // v4.5: Server option to hide cables entirely without tools.

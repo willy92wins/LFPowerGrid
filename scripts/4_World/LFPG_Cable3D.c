@@ -262,10 +262,7 @@ class LFPG_Cable3D
 		bool tool = false;
 		if (pb)
 		{
-			if (LFPG_WorldUtil.PlayerHasCableReelInHands(pb))
-				tool = true;
-			else if (LFPG_WorldUtil.PlayerHasPliersInHands(pb))
-				tool = true;
+			tool = LFPG_WorldUtil.PlayerHasCableToolInHands(pb);
 		}
 		if (tool != s_ToolHeld)
 		{
