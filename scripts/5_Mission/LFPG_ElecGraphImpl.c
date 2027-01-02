@@ -4731,6 +4731,36 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
         if (mCount <= 0)
             return false;
 
+        float baseP = ProviderOfferBase(nodeId, availableOutput);
+        float remaining = baseP;
+        int mergerCursor = 0;
+        int hi;
+        for (hi = 0; hi < edgeCount; hi = hi + 1)
+        {
+            m_EdgesVisitedThisEpoch = m_EdgesVisitedThisEpoch + 1;
+            if (mergerCursor < mCount && mergerIdx[mergerCursor] == hi)
+            {
+                mergerCursor = mergerCursor + 1;
+                continue;
+            }
+            LFPG_ElecEdge hardE = outEdges[hi];
+            if (!hardE)
+                continue;
+            if ((hardE.m_Flags & LFPG_EDGE_ENABLED) == 0)
+                continue;
+            float ratio = 0.0;
+            LFPG_ElecNode ht;
+            if (m_Nodes.Find(hardE.m_TargetNodeId, ht) && ht)
+            {
+                ratio = ht.m_SoftDemandRatio;
+            }
+            remaining = remaining - EdgeHardPortion(hardE.m_Demand, ratio);
+        }
+        if (remaining < 0.0)
+        {
+            remaining = 0.0;
+        }
+
         int a;
         int b;
         for (a = 0; a < mCount; a = a + 1)
@@ -4748,41 +4778,6 @@ class LFPG_ElecGraphImpl : LFPG_ElecGraph
                     mergerIdx[b] = tmp;
                 }
             }
-        }
-
-        float baseP = ProviderOfferBase(nodeId, availableOutput);
-        float remaining = baseP;
-        int hi;
-        for (hi = 0; hi < edgeCount; hi = hi + 1)
-        {
-            m_EdgesVisitedThisEpoch = m_EdgesVisitedThisEpoch + 1;
-            bool isMerger = false;
-            int mj;
-            for (mj = 0; mj < mCount; mj = mj + 1)
-            {
-                if (mergerIdx[mj] == hi)
-                {
-                    isMerger = true;
-                }
-            }
-            if (isMerger)
-                continue;
-            LFPG_ElecEdge hardE = outEdges[hi];
-            if (!hardE)
-                continue;
-            if ((hardE.m_Flags & LFPG_EDGE_ENABLED) == 0)
-                continue;
-            float ratio = 0.0;
-            LFPG_ElecNode ht;
-            if (m_Nodes.Find(hardE.m_TargetNodeId, ht) && ht)
-            {
-                ratio = ht.m_SoftDemandRatio;
-            }
-            remaining = remaining - EdgeHardPortion(hardE.m_Demand, ratio);
-        }
-        if (remaining < 0.0)
-        {
-            remaining = 0.0;
         }
 
         bool rewrote = false;
