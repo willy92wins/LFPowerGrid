@@ -379,21 +379,29 @@ class LFPG_MemoryCell : LFPG_WireOwnerBase
 
     void LFPG_MCellPowerSettleTimer()
     {
-        LFPG_MCellSettle();
+        LFPG_MCellSettle(m_RawPowerChangedMs + LFPG_MCELL_DEBOUNCE_MS);
     }
 
     void LFPG_MCellToggleSettleTimer()
     {
-        LFPG_MCellSettle();
+        LFPG_MCellSettle(m_RawToggleChangedMs + LFPG_MCELL_DEBOUNCE_MS);
     }
 
-    void LFPG_MCellSettle()
+    // Every change restarts its own timer, so a timer that fires has waited the
+    // whole debounce. CallLater can still come a moment before GetTime() says so:
+    // without dueMs the change would stay unsettled, with no timer left, until
+    // some input changes again.
+    void LFPG_MCellSettle(int dueMs)
     {
         #ifdef SERVER
         int nowMs = 0;
         if (g_Game)
         {
             nowMs = g_Game.GetTime();
+        }
+        if (nowMs < dueMs)
+        {
+            nowMs = dueMs;
         }
         LFPG_MCellApplyDue(nowMs);
         if (m_FlipPending)
@@ -425,6 +433,16 @@ class LFPG_MemoryCell : LFPG_WireOwnerBase
         graph.SetOutputPortEnabled(m_DeviceId, portOut0, m_CellActive);
         graph.SetOutputPortEnabled(m_DeviceId, portOut1, !m_CellActive);
         #endif
+    }
+
+    // Same routing, for the cable colours on the client.
+    override bool LFPG_IsOutputOn(string portName)
+    {
+        if (portName == "output_0")
+            return m_CellActive;
+        if (portName == "output_1")
+            return !m_CellActive;
+        return true;
     }
 
     protected void LFPG_DeferredRouting()

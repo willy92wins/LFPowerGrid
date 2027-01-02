@@ -480,22 +480,25 @@ class LFPG_Intercom : LFPG_DeviceBase
 		bool visualsUnchanged = m_VisualsInitialized && m_VisualPowered == m_PoweredNet && m_VisualSwitchOn == m_SwitchOn;
 		visualsUnchanged = visualsUnchanged && m_VisualRadioInstalled == m_RadioInstalled && m_VisualBroadcastEnabled == m_BroadcastEnabled;
 		visualsUnchanged = visualsUnchanged && m_VisualFrequencyIndex == m_FrequencyIndex;
-		if (visualsUnchanged)
-			return;
 
         // LED1 (light_led, index 2): Power/Gate state
+        string led1Mat = LFPG_INTERCOM_RVMAT_OFF;
         if (m_PoweredNet && m_SwitchOn)
         {
-            SetObjectMaterial(LFPG_INTERCOM_HS_LED1, LFPG_INTERCOM_RVMAT_GREEN);
+            led1Mat = LFPG_INTERCOM_RVMAT_GREEN;
         }
         else if (m_PoweredNet)
         {
-            SetObjectMaterial(LFPG_INTERCOM_HS_LED1, LFPG_INTERCOM_RVMAT_RED);
+            led1Mat = LFPG_INTERCOM_RVMAT_RED;
         }
-        else
-        {
-            SetObjectMaterial(LFPG_INTERCOM_HS_LED1, LFPG_INTERCOM_RVMAT_OFF);
-        }
+
+		// Right after an intercom streams in, the engine puts the config materials back:
+		// the cached state only counts while LED1 still carries ours.
+		string led1Now = GetObjectMaterial(LFPG_INTERCOM_HS_LED1);
+		if (visualsUnchanged && led1Now == led1Mat)
+			return;
+
+        SetObjectMaterial(LFPG_INTERCOM_HS_LED1, led1Mat);
 
         // LED2 (light_led2, index 3): T2 broadcast state
         if (m_RadioInstalled && m_BroadcastEnabled && m_PoweredNet)
@@ -687,6 +690,10 @@ class LFPG_Intercom : LFPG_DeviceBase
                 {
                     LFPG_ElecEdge edge = inEdges[i];
                     if (!edge)
+                        continue;
+
+                    // A disabled edge (memory cell output that is off) keeps its last allocation.
+                    if ((edge.m_Flags & LFPG_EDGE_ENABLED) == 0)
                         continue;
 
                     if (edge.m_TargetPort == "input_toggle")
