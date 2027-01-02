@@ -725,11 +725,11 @@ class LFPG_Furnace : LFPG_WireOwnerBase
             }
         }
 
-        int attCount = item.GetInventory().AttachmentCount();
+        int attCount = inv.AttachmentCount();
         int ai = 0;
         for (ai = 0; ai < attCount; ai = ai + 1)
         {
-            EntityAI att = item.GetInventory().GetAttachmentFromIndex(ai);
+            EntityAI att = inv.GetAttachmentFromIndex(ai);
             fuel = fuel + LFPG_CalcFuelRecursive(att);
         }
 
